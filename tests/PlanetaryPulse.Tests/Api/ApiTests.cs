@@ -77,6 +77,31 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Mapa_retorna_todos_os_eventos_filtrados_sem_paginacao()
+    {
+        await _factory.SyncAsync();
+
+        var all = await Get<List<MapEventDto>>("/api/v1/events/map?status=all&pageSize=1");
+        Assert.Equal(5, all!.Count);
+        var storm = all.Single(e => e.Id == "EONET_25063");
+        Assert.Equal("severe-storms", storm.Category);
+        Assert.Equal(23.3, storm.Latitude);
+        Assert.Equal(70, storm.Magnitude);
+        Assert.True(storm.FirstObservedAt < storm.LastObservedAt);
+
+        var fires = await Get<List<MapEventDto>>("/api/v1/events/map?category=wildfires");
+        Assert.Equal("EONET_25117", Assert.Single(fires!).Id);
+    }
+
+    [Fact]
+    public async Task Raiz_serve_o_painel_web()
+    {
+        var html = await _http.GetStringAsync("/");
+        Assert.Contains("PLANETARY", html);
+        Assert.Contains("tesseract", html);
+    }
+
+    [Fact]
     public async Task Busca_por_proximidade_ordena_por_distancia()
     {
         await _factory.SyncAsync();
