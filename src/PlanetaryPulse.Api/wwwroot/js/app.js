@@ -136,8 +136,21 @@ const globe = Globe({ animateIn: true })($("#globe"))
   .polygonsTransitionDuration(0)
   .labelLat("lat").labelLng("lng").labelText("text")
   .labelColor(() => "rgba(244,214,166,.92)")
-  .labelSize(0.55).labelDotRadius(0.25).labelResolution(2).labelAltitude(0.006)
-  .onGlobeClick(({ lat, lng }) => onGlobeClick(lat, lng));
+  .labelSize(0.55).labelDotRadius(0.25).labelResolution(2).labelAltitude(0.006);
+
+// Cliques tratados no DOM e convertidos para lat/lon: o onGlobeClick do globe.gl não dispara quando o clique
+// cai sobre outra camada (pontos mesclados, áreas, rótulos), que é justamente onde o usuário costuma clicar.
+{
+  const el = $("#globe");
+  let down = null;
+  el.addEventListener("pointerdown", e => (down = { x: e.clientX, y: e.clientY }));
+  el.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return; // foi arrasto, não clique
+    const rect = el.getBoundingClientRect();
+    const coords = globe.toGlobeCoords(e.clientX - rect.left, e.clientY - rect.top);
+    if (coords) onGlobeClick(coords.lat, coords.lng);
+  });
+}
 
 globe.pointOfView({ lat: -12, lng: -48, altitude: 2.4 });
 const controls = globe.controls();
