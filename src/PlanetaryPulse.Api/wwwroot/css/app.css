@@ -212,3 +212,4 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; background: v
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+dl.facts dd .badge { display: inline-block; margin: 0 4px 4px 0; }

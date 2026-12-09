@@ -140,7 +140,6 @@ const globe = Globe({ animateIn: true })($("#globe"))
   .onGlobeClick(({ lat, lng }) => onGlobeClick(lat, lng));
 
 globe.pointOfView({ lat: -12, lng: -48, altitude: 2.4 });
-window.__pulse = { globe, state }; // útil para depurar no console
 const controls = globe.controls();
 controls.autoRotate = true;
 controls.autoRotateSpeed = 0.22;
