@@ -32,7 +32,11 @@ public static class DependencyInjection
         });
 
         // Cache: HybridCache (L1 em memória; L2 distribuído automático se houver IDistributedCache, ex.: Redis).
-        services.AddHybridCache();
+        services.AddHybridCache(o =>
+        {
+            // O endpoint do mapa devolve milhares de eventos de uma vez (alguns MB); o padrão é 1 MB.
+            o.MaximumPayloadBytes = 32 * 1024 * 1024;
+        });
 
         services.AddOptions<SyncOptions>().Bind(configuration.GetSection(SyncOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<EonetOptions>().Bind(configuration.GetSection(EonetOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
