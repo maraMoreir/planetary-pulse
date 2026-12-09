@@ -6,7 +6,8 @@ novo ou alterado com as **áreas monitoradas** cadastradas e expõe consultas r�
 Minimal API.
 
 **Stack:** .NET 11 · C# 15 · ASP.NET Core Minimal APIs · EF Core 11 (PostgreSQL ou SQLite) · HybridCache ·
-Microsoft.Extensions.Http.Resilience (Polly) · OpenTelemetry + Prometheus · xUnit.
+Microsoft.Extensions.Http.Resilience (Polly) · OpenTelemetry + Prometheus · xUnit · frontend em HTML/CSS/JS puro
+com globo 3D ([globe.gl](https://github.com/vasturiano/globe.gl)).
 
 ## O que o Planetary Pulse faz
 
@@ -44,7 +45,8 @@ Este repositório é o MVP: a API e o motor de sincronização e cruzamento. Ale
 ```bash
 # Desenvolvimento (SQLite local, sem dependências)
 dotnet run --project src/PlanetaryPulse.Api
-# → http://localhost:5157 (redireciona para a documentação interativa em /scalar/v1)
+# → http://localhost:5157            painel com o globo 3D
+# → http://localhost:5157/scalar/v1  documentação interativa da API
 
 # PostgreSQL + API em containers
 docker compose up --build
@@ -73,6 +75,7 @@ src/
     Queries/                      Lado de leitura com cache, AreaService, DTOs
     Observability/                Métricas
   PlanetaryPulse.Api/             Minimal APIs, validação, ProblemDetails, OpenAPI, /metrics, /health
+    wwwroot/                      Painel web: index.html, css/, js/ (app, api, tesseract) e vendor/ (globe.gl, texturas, fontes)
 tests/PlanetaryPulse.Tests/       Domínio, normalizador e testes de API ponta a ponta (EONET falsa)
 ```
 
@@ -81,13 +84,15 @@ tests/PlanetaryPulse.Tests/       Domínio, normalizador e testes de API ponta a
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/api/v1/events` | Busca paginada. Filtros: `category`, `status` (`open`/`closed`/`all`), `from`, `to`, `lat`+`lon`+`radiusKm`, `page`, `pageSize` (≤ 100) |
+| GET | `/api/v1/events/map` | Todos os eventos filtrados em formato compacto, sem paginação (usado pelo globo; até 20.000 pontos) |
 | GET | `/api/v1/events/{id}` | Detalhes, fontes, geometrias (GeoJSON, `[lon, lat]`) e histórico de atualizações |
 | POST | `/api/v1/monitored-areas` | Cadastra área (`name`, `kind`, `latitude`, `longitude`, `radiusKm`) e já cruza com os eventos abertos |
 | GET | `/api/v1/monitored-areas` | Lista áreas com a contagem de impactos ativos |
 | GET | `/api/v1/monitored-areas/{id}/impacts` | Eventos ativos próximos/sobrepostos, por severidade e distância |
 | GET | `/api/v1/categories` | Catálogo de categorias com contagem de eventos (cacheado) |
 | GET | `/api/v1/sync/status` | Resultado do último ciclo de sincronização |
-| GET | `/` → `/scalar/v1` | Documentação interativa da API (Scalar), onde dá para testar os endpoints |
+| GET | `/` | Painel web (globo 3D, filtros, áreas, impactos e navegação temporal) |
+| GET | `/scalar/v1` | Documentação interativa da API (Scalar), onde dá para testar os endpoints |
 | GET | `/health`, `/metrics`, `/openapi/v1.json` | Saúde (inclui banco), métricas Prometheus, contrato OpenAPI |
 
 Exemplos:
@@ -100,6 +105,28 @@ curl -X POST localhost:5157/api/v1/monitored-areas -H 'content-type: application
 ```
 
 Erros de entrada voltam como `400 ValidationProblem` (RFC 9457) com a lista de erros por campo.
+
+## Painel web
+
+Ao abrir `http://localhost:5157` aparece o painel de monitoramento, com visual de console de missão espacial
+(tema escuro, tipografia técnica, detalhes em âmbar e azul-gelo). Ele consome só a API acima e funciona offline:
+bibliotecas, texturas e fontes estão em `wwwroot/vendor`.
+
+- **Globo 3D:** a Terra à noite com milhares de eventos plotados, coloridos por categoria. A altura do ponto
+  acompanha a magnitude. Arraste para girar, role para aproximar e clique num ponto para abrir o evento.
+- **Telemetria e filtros** (à esquerda): totais de eventos visíveis, ativos, áreas e impactos; filtros por status,
+  período e categoria. O primeiro clique numa categoria isola essa categoria, e os seguintes ligam ou desligam outras.
+- **Evento** (à direita): categoria, status, posição, magnitude, datas, fontes e o histórico de mudanças. Tempestades
+  mostram a trajetória no globo.
+- **Áreas monitoradas:** lista com os impactos ativos. Em "+ Nova área", clique no globo para escolher o centro,
+  ajuste o raio (com prévia no globo) e cadastre. O cruzamento com os eventos abertos acontece na hora.
+  As áreas aparecem como círculos, em laranja e pulsando quando há impacto.
+- **Tesseract: navegação temporal.** Um hipercubo 4D girando em tempo real (projeção 4D → 3D → 2D desenhada em
+  canvas) é o controle da linha do tempo. Arraste o controle para escolher um momento, e o globo passa a mostrar
+  os eventos ativos naquela data, dentro da janela escolhida (7, 30 ou 90 dias). O ▶ percorre todo o histórico,
+  e a rotação do hipercubo acompanha o tempo. "Agora" volta ao modo ao vivo.
+- **Barra superior:** status da última sincronização com a EONET (atualizado a cada 30 s; o globo recarrega
+  sozinho quando um novo ciclo termina), relógio UTC e link para a documentação da API.
 
 ## Sincronização
 
@@ -162,3 +189,4 @@ Busca por proximidade: pré-filtro por *bounding box* nas colunas indexadas `Lat
 - EF Core migrations no lugar de `EnsureCreated`.
 - Lock distribuído (ou `SELECT … FOR UPDATE`) se a API rodar com várias réplicas; hoje o `WriteGate` serializa só dentro do processo.
 - Enriquecimento opcional com NASA POWER (clima do ponto) e camadas GIBS.
+- Painel: exclusão/edição de áreas, alertas (e-mail/webhook) e camadas GIBS sobre o globo.
