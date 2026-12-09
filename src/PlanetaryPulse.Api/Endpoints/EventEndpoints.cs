@@ -37,6 +37,18 @@ public static class EventEndpoints
             .Produces<PagedResult<EventSummaryDto>>()
             .ProducesValidationProblem();
 
+        group.MapGet("/map", async ([AsParameters] EventSearchQuery query, EventQueries queries, CancellationToken ct) =>
+                Validate(query) switch
+                {
+                    EventSearchCriteria criteria => Results.Ok(await queries.GetMapAsync(criteria, ct)),
+                    ValidationErrors errors => Results.ValidationProblem(errors.ToDictionary()),
+                })
+            .WithName("GetEventsMap")
+            .WithSummary("Todos os eventos filtrados, em formato compacto para o mapa (sem paginação)")
+            .WithDescription("Aceita os mesmos filtros de /events; page e pageSize são ignorados. Limite de 20.000 pontos.")
+            .Produces<IReadOnlyList<MapEventDto>>()
+            .ProducesValidationProblem();
+
         group.MapGet("/{id}", async (string id, EventQueries queries, CancellationToken ct) =>
                 await queries.GetDetailsAsync(id, ct) is { } details ? Results.Ok(details) : Results.NotFound())
             .WithName("GetEvent")

@@ -27,6 +27,19 @@ public sealed record EventSummaryDto(
     MagnitudeDto? LatestMagnitude,
     double? DistanceKm);
 
+/// <summary>Linha compacta para plotar milhares de eventos no mapa de uma vez.</summary>
+public sealed record MapEventDto(
+    string Id,
+    string Title,
+    string Category,
+    EventStatus Status,
+    double Latitude,
+    double Longitude,
+    double? Magnitude,
+    string? MagnitudeUnit,
+    DateTime FirstObservedAt,
+    DateTime LastObservedAt);
+
 public sealed record BoundingBoxDto(double MinLatitude, double MinLongitude, double MaxLatitude, double MaxLongitude);
 
 /// <summary>Geometria no formato GeoJSON (coordenadas [lon, lat]) para facilitar o consumo por mapas.</summary>
