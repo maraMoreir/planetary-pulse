@@ -8,6 +8,37 @@ Minimal API.
 **Stack:** .NET 11 · C# 15 · ASP.NET Core Minimal APIs · EF Core 11 (PostgreSQL ou SQLite) · HybridCache ·
 Microsoft.Extensions.Http.Resilience (Polly) · OpenTelemetry + Prometheus · xUnit.
 
+## O que o Planetary Pulse faz
+
+O Planetary Pulse responde a uma pergunta simples: **"tem algum evento natural ativo ameaçando os lugares que me importam?"**
+
+A NASA mantém a [EONET](https://eonet.gsfc.nasa.gov/), um catálogo público de eventos naturais em andamento no
+planeta: incêndios florestais, vulcões em atividade, tempestades e furacões, icebergs, inundações e outros. São
+milhares de ocorrências, cada uma com a sua localização (um ponto, uma trajetória ou uma área) e, muitas vezes,
+uma medida de intensidade (velocidade do vento em nós, área queimada em acres etc.).
+
+O Planetary Pulse transforma esse catálogo bruto em monitoramento:
+
+1. **Acompanha a EONET automaticamente.** A cada 15 minutos busca os eventos abertos e os encerrados recentemente,
+   corrige e padroniza os dados (categorias, coordenadas) e guarda um histórico do que mudou em cada evento:
+   o furacão que avançou, o incêndio que cresceu, o evento que foi encerrado.
+2. **Deixa você cadastrar áreas monitoradas.** Uma área é um lugar com um raio de interesse: uma reserva
+   ambiental, uma cidade, uma rota, uma fábrica, uma plataforma de petróleo.
+3. **Cruza eventos com áreas.** Sempre que um evento surge ou muda, o sistema calcula a distância até cada área e
+   registra um **impacto** com severidade (`low`, `moderate`, `high`, `critical`), considerando a proximidade e a
+   intensidade do evento. Quando o evento termina ou se afasta, o impacto é resolvido sozinho.
+4. **Responde rápido.** Uma API permite buscar eventos por categoria, status, período e proximidade de um ponto, ver
+   os detalhes e o histórico de um evento, e perguntar "o que está afetando esta área agora?".
+
+Exemplos de uso:
+
+- Uma ONG cadastra reservas indígenas e unidades de conservação e vê na hora quais estão com incêndios ativos por perto.
+- Uma empresa de logística cadastra rotas e centros de distribuição e é avisada quando uma tempestade se aproxima.
+- Uma prefeitura ou seguradora consulta quais eventos estão a menos de 200 km de um município.
+
+Este repositório é o MVP: a API e o motor de sincronização e cruzamento. Alertas (e-mail/webhook), um mapa e
+áreas com formato de polígono são evoluções naturais (veja *Próximos passos*).
+
 ## Como rodar
 
 ```bash
