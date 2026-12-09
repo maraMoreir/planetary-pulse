@@ -88,6 +88,7 @@ tests/PlanetaryPulse.Tests/       Domínio, normalizador e testes de API ponta a
 | GET | `/api/v1/events/{id}` | Detalhes, fontes, geometrias (GeoJSON, `[lon, lat]`) e histórico de atualizações |
 | POST | `/api/v1/monitored-areas` | Cadastra área (`name`, `kind`, `latitude`, `longitude`, `radiusKm`) e já cruza com os eventos abertos |
 | GET | `/api/v1/monitored-areas` | Lista áreas com a contagem de impactos ativos |
+| DELETE | `/api/v1/monitored-areas/{id}` | Remove a área e as correspondências dela |
 | GET | `/api/v1/monitored-areas/{id}/impacts` | Eventos ativos próximos/sobrepostos, por severidade e distância |
 | GET | `/api/v1/categories` | Catálogo de categorias com contagem de eventos (cacheado) |
 | GET | `/api/v1/sync/status` | Resultado do último ciclo de sincronização |
@@ -120,7 +121,7 @@ bibliotecas, texturas e fontes estão em `wwwroot/vendor`.
   mostram a trajetória no globo.
 - **Áreas monitoradas:** lista com os impactos ativos. Em "+ Nova área", clique no globo para escolher o centro,
   ajuste o raio (com prévia no globo) e cadastre. O cruzamento com os eventos abertos acontece na hora.
-  As áreas aparecem como círculos, em laranja e pulsando quando há impacto.
+  As áreas aparecem como círculos, em laranja e pulsando quando há impacto. Dentro de uma área, "Remover área" a exclui (pede confirmação).
 - **Tesseract: navegação temporal.** Um hipercubo 4D girando em tempo real (projeção 4D → 3D → 2D desenhada em
   canvas) é o controle da linha do tempo. Arraste o controle para escolher um momento, e o globo passa a mostrar
   os eventos ativos naquela data, dentro da janela escolhida (7, 30 ou 90 dias). O ▶ percorre todo o histórico,
@@ -189,4 +190,4 @@ Busca por proximidade: pré-filtro por *bounding box* nas colunas indexadas `Lat
 - EF Core migrations no lugar de `EnsureCreated`.
 - Lock distribuído (ou `SELECT … FOR UPDATE`) se a API rodar com várias réplicas; hoje o `WriteGate` serializa só dentro do processo.
 - Enriquecimento opcional com NASA POWER (clima do ponto) e camadas GIBS.
-- Painel: exclusão/edição de áreas, alertas (e-mail/webhook) e camadas GIBS sobre o globo.
+- Painel: edição de áreas, alertas (e-mail/webhook) e camadas GIBS sobre o globo.

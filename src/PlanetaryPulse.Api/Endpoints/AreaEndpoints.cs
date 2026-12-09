@@ -32,6 +32,13 @@ public static class AreaEndpoints
             .WithSummary("Lista as áreas monitoradas com a contagem de impactos ativos")
             .Produces<IReadOnlyList<MonitoredAreaDto>>();
 
+        group.MapDelete("/{id:guid}", async (Guid id, AreaService areas, CancellationToken ct) =>
+                await areas.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound())
+            .WithName("DeleteMonitoredArea")
+            .WithSummary("Remove a área monitorada e as correspondências dela")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapGet("/{id:guid}/impacts", async (Guid id, AreaService areas, CancellationToken ct) =>
                 await areas.GetImpactsAsync(id, ct) is { } impacts ? Results.Ok(impacts) : Results.NotFound())
             .WithName("GetAreaImpacts")

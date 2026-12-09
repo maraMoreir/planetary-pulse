@@ -36,6 +36,20 @@ public sealed class AreaService(
         return ToDto(area, summary.Matched);
     }
 
+    /// <summary>Remove a área e, em cascata, as correspondências dela. Devolve false se não existir.</summary>
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
+    {
+        int removed;
+        using (await gate.AcquireAsync(ct))
+        {
+            await db.AreaImpactMatches.Where(m => m.AreaId == id).ExecuteDeleteAsync(ct);
+            removed = await db.MonitoredAreas.Where(a => a.Id == id).ExecuteDeleteAsync(ct);
+        }
+
+        if (removed > 0) await cache.RemoveByTagAsync([CacheTags.Areas, CacheTags.Impacts], ct);
+        return removed > 0;
+    }
+
     public ValueTask<IReadOnlyList<MonitoredAreaDto>> ListAsync(CancellationToken ct) =>
         cache.GetOrCreateAsync("areas:v1", async token =>
         {
