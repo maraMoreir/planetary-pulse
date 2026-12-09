@@ -62,6 +62,36 @@ public sealed class EventQueries(PulseDbContext db, HybridCache cache)
         return new PagedResult<EventSummaryDto>([.. page], c.Page, c.PageSize, within.Count);
     }
 
+    /// <summary>Limite de pontos devolvidos para o mapa.</summary>
+    public const int MaxMapPoints = 20_000;
+
+    /// <summary>Todos os eventos que atendem aos filtros (sem paginação), em formato compacto para o mapa.</summary>
+    public ValueTask<IReadOnlyList<MapEventDto>> GetMapAsync(EventSearchCriteria c, CancellationToken ct) =>
+        cache.GetOrCreateAsync("map:" + c.CacheKey, async token =>
+        {
+            var query = db.Events.AsNoTracking();
+            if (c.Category is not null) query = query.Where(e => e.Category == c.Category);
+            if (c.Status is not null) query = query.Where(e => e.Status == c.Status);
+            if (c.From is not null) query = query.Where(e => e.LastObservedAt >= c.From);
+            if (c.To is not null) query = query.Where(e => e.FirstObservedAt <= c.To);
+            if (c.Near is { } near) query = query.WhereLatestPositionIn(near.ToBoundingBox());
+
+            var rows = await query
+                .OrderByDescending(e => e.LastObservedAt)
+                .Take(MaxMapPoints)
+                .Select(SummaryRow.Projection)
+                .ToListAsync(token);
+
+            IReadOnlyList<MapEventDto> result =
+            [
+                .. rows
+                    .Where(r => c.Near is not { } n || n.Contains(new GeoCoordinate(r.LatestLatitude, r.LatestLongitude)))
+                    .Select(r => new MapEventDto(r.Id, r.Title, r.Category.Code, r.Status, r.LatestLatitude, r.LatestLongitude,
+                        r.LatestMagnitudeValue, r.LatestMagnitudeUnit, r.FirstObservedAt, r.LastObservedAt)),
+            ];
+            return result;
+        }, EntryOptions, [CacheTags.Events], ct);
+
     public ValueTask<EventDetailsDto?> GetDetailsAsync(string id, CancellationToken ct) =>
         cache.GetOrCreateAsync($"event:v1:{id}", async token => await GetDetailsUncachedAsync(id, token),
             EntryOptions, [CacheTags.Events], ct);

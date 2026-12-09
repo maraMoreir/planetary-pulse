@@ -35,8 +35,11 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.MapOpenApi();
-app.MapScalarApiReference(o => o.WithTitle("Planetary Pulse API")); // UI interativa em /scalar/v1
-app.MapGet("/", () => Results.Redirect("/scalar/v1")).ExcludeFromDescription();
+app.MapScalarApiReference(o => o.WithTitle("Planetary Pulse API")); // documentação interativa em /scalar/v1
+
+// Frontend (wwwroot): painel com o globo em "/"
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapHealthChecks("/health");
 app.MapPrometheusScrapingEndpoint("/metrics");
 
