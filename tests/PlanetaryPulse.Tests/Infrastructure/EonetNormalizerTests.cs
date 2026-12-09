@@ -58,4 +58,17 @@ public class EonetNormalizerTests
         var noId = Events[0] with { Id = " " };
         Assert.True(EonetNormalizer.Normalize(noId) is RejectedEvent);
     }
+
+    [Theory]
+    [InlineData(189.0, -171.0)]
+    [InlineData(-190.0, 170.0)]
+    [InlineData(180.0, 180.0)]
+    [InlineData(-45.5, -45.5)]
+    public void Longitude_alem_do_antimeridiano_e_normalizada(double raw, double expected)
+    {
+        var json = System.Text.Json.JsonDocument.Parse($"[{raw.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 67.1]").RootElement;
+        var point = Assert.IsType<PointShape>(EonetNormalizer.TryParseShape("Point", json));
+        Assert.Equal(expected, point.Position.Longitude, 9);
+        Assert.Equal(67.1, point.Position.Latitude);
+    }
 }
