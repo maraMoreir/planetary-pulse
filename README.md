@@ -13,7 +13,7 @@ Microsoft.Extensions.Http.Resilience (Polly) · OpenTelemetry + Prometheus · xU
 ```bash
 # Desenvolvimento (SQLite local, sem dependências)
 dotnet run --project src/PlanetaryPulse.Api
-# → http://localhost:5157/openapi/v1.json
+# → http://localhost:5157 (redireciona para a documentação interativa em /scalar/v1)
 
 # PostgreSQL + API em containers
 docker compose up --build
@@ -56,6 +56,7 @@ tests/PlanetaryPulse.Tests/       Domínio, normalizador e testes de API ponta a
 | GET | `/api/v1/monitored-areas/{id}/impacts` | Eventos ativos próximos/sobrepostos, por severidade e distância |
 | GET | `/api/v1/categories` | Catálogo de categorias com contagem de eventos (cacheado) |
 | GET | `/api/v1/sync/status` | Resultado do último ciclo de sincronização |
+| GET | `/` → `/scalar/v1` | Documentação interativa da API (Scalar), onde dá para testar os endpoints |
 | GET | `/health`, `/metrics`, `/openapi/v1.json` | Saúde (inclui banco), métricas Prometheus, contrato OpenAPI |
 
 Exemplos:
