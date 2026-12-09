@@ -64,7 +64,7 @@ body.picking #globe { cursor: crosshair; }
 /* ---------- Panels ---------- */
 .panel {
   position: fixed; z-index: 4; top: 86px; background: var(--glass); backdrop-filter: blur(14px) saturate(120%);
-  border: 1px solid var(--line); padding: 18px 18px 20px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  border: 1px solid var(--line); padding: 18px 18px 20px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .panel::before, .panel::after, .tesseract-dock::before, .tesseract-dock::after {
   content: ""; position: absolute; width: 12px; height: 12px; border: 1px solid var(--amber); pointer-events: none;
@@ -201,6 +201,13 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; background: v
   .tesseract-dock { width: 470px; grid-template-columns: 150px 1fr; }
   #tesseract { width: 150px; height: 150px; }
   .hud-hint { display: none; }
+}
+@media (max-height: 860px) {
+  .tesseract-dock { height: 210px; grid-template-columns: 150px 1fr; width: 500px; }
+  #tesseract { width: 150px; height: 150px; }
+  .panel-left { bottom: 252px; }
+  .time-readout strong { font-size: 18px; }
+  .hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

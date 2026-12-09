@@ -64,7 +64,7 @@ export class Tesseract {
 
   draw() {
     const { ctx, canvas } = this;
-    const W = canvas.width, H = canvas.height, scale = W * 1.35;
+    const W = canvas.width, H = canvas.height, scale = W * 0.98;
     ctx.clearRect(0, 0, W, H);
 
     // Núcleo de luz

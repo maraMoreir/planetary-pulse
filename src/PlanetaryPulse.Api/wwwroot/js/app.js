@@ -530,9 +530,10 @@ async function refreshSync() {
     if (!s) { pill.className = "sync"; $("#sync-text").textContent = "aguardando 1ª sincronização"; return; }
     const ok = s.status === "Succeeded";
     pill.className = `sync ${ok ? "ok" : "fail"}`;
-    const when = s.finishedAt ? new Date(s.finishedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "…";
+    const minutes = s.finishedAt ? Math.max(0, Math.round((Date.now() - Date.parse(s.finishedAt)) / 60000)) : null;
+    const when = minutes === null ? "…" : minutes < 1 ? "agora" : `há ${minutes} min`;
+    pill.title = `${s.error ?? ""} Última sincronização: ${s.finishedAt ? fmtDateTime(s.finishedAt) : "—"}`.trim();
     $("#sync-text").textContent = ok ? `EONET sincronizada ${when} · ${fmtInt(s.fetched)} eventos` : `falha na sincronização ${when}`;
-    pill.title = s.error ?? "";
     if (s.id !== state.lastSyncId) {
       const first = state.lastSyncId === null;
       state.lastSyncId = s.id;
