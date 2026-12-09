@@ -91,6 +91,17 @@ public static class EonetNormalizer
         coordinate = default;
         return pair.ValueKind == JsonValueKind.Array && pair.GetArrayLength() >= 2 &&
                pair[0].TryGetDouble(out var lon) && pair[1].TryGetDouble(out var lat) &&
-               GeoCoordinate.TryCreate(lat, lon, out coordinate);
+               GeoCoordinate.TryCreate(lat, WrapLongitude(lon), out coordinate);
     }
+
+    /// <summary>
+    /// A EONET às vezes manda longitudes fora de [-180, 180] para eventos perto do antimeridiano
+    /// (ex.: 189 no Alasca). Normaliza para o intervalo padrão; valores absurdos continuam inválidos.
+    /// </summary>
+    internal static double WrapLongitude(double lon) => lon switch
+    {
+        > 180 and <= 540 => lon - 360,
+        < -180 and >= -540 => lon + 360,
+        _ => lon,
+    };
 }
