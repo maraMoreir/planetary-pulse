@@ -5,6 +5,7 @@ using PlanetaryPulse.Api;
 using PlanetaryPulse.Api.Endpoints;
 using PlanetaryPulse.Infrastructure;
 using PlanetaryPulse.Infrastructure.Observability;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +35,8 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.MapOpenApi();
+app.MapScalarApiReference(o => o.WithTitle("Planetary Pulse API")); // UI interativa em /scalar/v1
+app.MapGet("/", () => Results.Redirect("/scalar/v1")).ExcludeFromDescription();
 app.MapHealthChecks("/health");
 app.MapPrometheusScrapingEndpoint("/metrics");
 
