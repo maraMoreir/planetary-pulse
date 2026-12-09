@@ -112,7 +112,7 @@ const globe = Globe({ animateIn: true })($("#globe"))
   .pointLat("latitude").pointLng("longitude")
   .pointColor(d => colorOf(d.category))
   .pointAltitude(d => 0.004 + Math.min(0.06, magnitudeHeight(d)))
-  .pointRadius(0.16)
+  .pointRadius(0.13)
   .pointResolution(6)
   .pointsMerge(true)
   .pointsTransitionDuration(0)
@@ -128,6 +128,12 @@ const globe = Globe({ animateIn: true })($("#globe"))
   .ringMaxRadius(d => d.max)
   .ringPropagationSpeed(d => d.speed)
   .ringRepeatPeriod(d => d.period)
+  .polygonGeoJsonGeometry("geometry")
+  .polygonCapColor(d => d.cap)
+  .polygonSideColor(() => "rgba(0,0,0,0)")
+  .polygonStrokeColor(() => false)
+  .polygonAltitude(0.002)
+  .polygonsTransitionDuration(0)
   .labelLat("lat").labelLng("lng").labelText("text")
   .labelColor(() => "rgba(244,214,166,.92)")
   .labelSize(0.55).labelDotRadius(0.25).labelResolution(2).labelAltitude(0.006)
@@ -145,9 +151,9 @@ addEventListener("resize", () => globe.width(innerWidth).height(innerHeight));
 function magnitudeHeight(e) {
   if (e.magnitude == null) return 0;
   switch ((e.magnitudeUnit || "").toLowerCase()) {
-    case "kts": return e.magnitude / 2000;
-    case "acres": return Math.log10(e.magnitude + 1) / 140;
-    default: return Math.log10(e.magnitude + 1) / 200;
+    case "kts": return e.magnitude / 3000;
+    case "acres": return Math.log10(e.magnitude + 1) / 500;
+    default: return Math.log10(e.magnitude + 1) / 600;
   }
 }
 
@@ -172,22 +178,29 @@ function render() {
 }
 
 function renderOverlays() {
-  const paths = [], rings = [], labels = [];
+  const paths = [], rings = [], labels = [], caps = [];
+  const cap = (lat, lon, radiusKm, color) => caps.push({
+    cap: color,
+    // GeoJSON usa [lon, lat] e anel no sentido anti-horário
+    geometry: { type: "Polygon", coordinates: [circle(lat, lon, radiusKm).map(([la, lo]) => [lo, la]).reverse()] },
+  });
 
   for (const a of state.areas) {
     const hot = a.activeImpacts > 0;
     paths.push({
       points: circle(a.center.latitude, a.center.longitude, a.radiusKm),
       color: hot ? ["rgba(255,138,61,.95)", "rgba(232,166,90,.35)"] : ["rgba(143,211,255,.85)", "rgba(143,211,255,.25)"],
-      stroke: state.view.name === "area" && state.view.id === a.id ? 1.4 : 0.7,
+      stroke: state.view.name === "area" && state.view.id === a.id ? 2.4 : 1.4,
       dash: 0.04, gap: 0.015, animate: 12000,
     });
     labels.push({ lat: a.center.latitude, lng: a.center.longitude, text: a.name });
+    cap(a.center.latitude, a.center.longitude, a.radiusKm, hot ? "rgba(255,138,61,.10)" : "rgba(143,211,255,.08)");
     if (hot) rings.push({ lat: a.center.latitude, lng: a.center.longitude, rgb: "255,138,61", max: 3, speed: 1.2, period: 2200 });
   }
 
   if (state.draft?.lat != null) {
-    paths.push({ points: circle(state.draft.lat, state.draft.lon, state.draft.radiusKm), color: "rgba(232,166,90,1)", stroke: 1.2, dash: 0.02, gap: 0.01, animate: 3000 });
+    paths.push({ points: circle(state.draft.lat, state.draft.lon, state.draft.radiusKm), color: "rgba(232,166,90,1)", stroke: 2, dash: 0.02, gap: 0.01, animate: 3000 });
+    cap(state.draft.lat, state.draft.lon, state.draft.radiusKm, "rgba(232,166,90,.16)");
     rings.push({ lat: state.draft.lat, lng: state.draft.lon, rgb: "232,166,90", max: 2, speed: 2, period: 900 });
   }
 
@@ -198,7 +211,7 @@ function renderOverlays() {
     rings.push({ lat: ev.latestPosition.latitude, lng: ev.latestPosition.longitude, rgb: hexToRgb(colorOf(ev.category.code)), max: 5, speed: 2.5, period: 900 });
   }
 
-  globe.pathsData(paths).ringsData(rings).labelsData(labels);
+  globe.pathsData(paths).ringsData(rings).labelsData(labels).polygonsData(caps);
 }
 
 function hexToRgb(hex) {
