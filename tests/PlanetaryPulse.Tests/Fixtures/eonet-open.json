@@ -1,0 +1,83 @@
+{
+  "title": "EONET Events",
+  "description": "Natural events from EONET.",
+  "link": "https://eonet.gsfc.nasa.gov/api/v3/events",
+  "events": [
+    {
+      "id": "EONET_25063",
+      "title": "Hurricane Isaias",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_25063",
+      "closed": null,
+      "categories": [{ "id": "severeStorms", "title": "Severe Storms" }],
+      "sources": [{ "id": "NOAA_NHC", "url": "https://www.nhc.noaa.gov/" }],
+      "geometry": [
+        { "magnitudeValue": 35.00, "magnitudeUnit": "kts", "date": "2026-10-07T09:00:00Z", "type": "Point", "coordinates": [-94.1, 22.0] },
+        { "magnitudeValue": 70.00, "magnitudeUnit": "kts", "date": "2026-10-08T09:00:00Z", "type": "Point", "coordinates": [-91.2, 23.3] }
+      ]
+    },
+    {
+      "id": "EONET_25117",
+      "title": "Wildfire Jones, Elko, Nevada",
+      "description": "1 mile south of Deeth, NV",
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_25117",
+      "closed": null,
+      "categories": [{ "id": "wildfires", "title": "Wildfires" }],
+      "sources": [{ "id": "IRWIN", "url": "https://irwin.doi.gov/observer/incidents/abc" }],
+      "geometry": [
+        { "magnitudeValue": 1657.00, "magnitudeUnit": "acres", "date": "2026-10-05T23:14:00Z", "type": "Point", "coordinates": [-115.21, 41.02] }
+      ]
+    },
+    {
+      "id": "EONET_24990",
+      "title": "Etna Volcano, Italy",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_24990",
+      "closed": null,
+      "categories": [{ "id": "volcanoes", "title": "Volcanoes" }],
+      "sources": [{ "id": "SIVolcano", "url": "https://volcano.si.edu/volcano.cfm?vn=211060" }],
+      "geometry": [
+        { "magnitudeValue": null, "magnitudeUnit": null, "date": "2026-09-30T00:00:00Z", "type": "Point", "coordinates": [14.999, 37.748] }
+      ]
+    },
+    {
+      "id": "EONET_25001",
+      "title": "Iceberg A23A",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_25001",
+      "closed": null,
+      "categories": [{ "id": "seaLakeIce", "title": "Sea and Lake Ice" }],
+      "sources": [{ "id": "NATICE", "url": "https://usicecenter.gov/pub/Iceberg_Tabular.csv" }],
+      "geometry": [
+        { "magnitudeValue": 1504.00, "magnitudeUnit": "NM^2", "date": "2026-10-01T00:00:00Z", "type": "Point", "coordinates": [-37.5, -54.6] }
+      ]
+    },
+    {
+      "id": "EONET_25050",
+      "title": "Flooding in Rio Grande do Sul, Brazil",
+      "description": null,
+      "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_25050",
+      "closed": null,
+      "categories": [{ "id": "floods", "title": "Floods" }],
+      "sources": [{ "id": "GDACS", "url": "https://www.gdacs.org/" }],
+      "geometry": [
+        {
+          "magnitudeValue": null, "magnitudeUnit": null, "date": "2026-10-03T00:00:00Z", "type": "Polygon",
+          "coordinates": [[[-51.6, -30.3], [-50.9, -30.3], [-50.9, -29.7], [-51.6, -29.7], [-51.6, -30.3]]]
+        }
+      ]
+    },
+    {
+      "id": "EONET_99999",
+      "title": "Broken event",
+      "description": null,
+      "link": null,
+      "closed": null,
+      "categories": [{ "id": "wildfires", "title": "Wildfires" }],
+      "sources": [],
+      "geometry": [
+        { "magnitudeValue": null, "magnitudeUnit": null, "date": "2026-10-03T00:00:00Z", "type": "Point", "coordinates": [200.0, 95.0] }
+      ]
+    }
+  ]
+}

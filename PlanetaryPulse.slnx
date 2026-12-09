@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PlanetaryPulse.Api/PlanetaryPulse.Api.csproj" />
+    <Project Path="src/PlanetaryPulse.Domain/PlanetaryPulse.Domain.csproj" />
+    <Project Path="src/PlanetaryPulse.Infrastructure/PlanetaryPulse.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PlanetaryPulse.Tests/PlanetaryPulse.Tests.csproj" />
+  </Folder>
+</Solution>

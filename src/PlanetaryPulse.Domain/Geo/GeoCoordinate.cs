@@ -1,0 +1,55 @@
+namespace PlanetaryPulse.Domain.Geo;
+
+/// <summary>Coordenada geográfica WGS84 imutável (graus decimais).</summary>
+public readonly record struct GeoCoordinate
+{
+    public const double EarthRadiusKm = 6371.0088;
+
+    public double Latitude { get; }
+    public double Longitude { get; }
+
+    public GeoCoordinate(double latitude, double longitude)
+    {
+        if (double.IsNaN(latitude) || latitude is < -90 or > 90)
+            throw new DomainException($"Latitude inválida: {latitude}. Deve estar entre -90 e 90.");
+        if (double.IsNaN(longitude) || longitude is < -180 or > 180)
+            throw new DomainException($"Longitude inválida: {longitude}. Deve estar entre -180 e 180.");
+
+        Latitude = latitude;
+        Longitude = longitude;
+    }
+
+    /// <summary>Cria a partir do par GeoJSON/EONET, que vem na ordem [lon, lat].</summary>
+    public static GeoCoordinate FromLonLat(double longitude, double latitude) => new(latitude, longitude);
+
+    public static bool TryCreate(double latitude, double longitude, out GeoCoordinate coordinate)
+    {
+        if (!double.IsNaN(latitude) && !double.IsNaN(longitude) &&
+            latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180)
+        {
+            coordinate = new GeoCoordinate(latitude, longitude);
+            return true;
+        }
+
+        coordinate = default;
+        return false;
+    }
+
+    /// <summary>Distância de grande círculo em km (fórmula de Haversine).</summary>
+    public double DistanceKmTo(GeoCoordinate other)
+    {
+        var dLat = ToRadians(other.Latitude - Latitude);
+        var dLon = ToRadians(other.Longitude - Longitude);
+        var lat1 = ToRadians(Latitude);
+        var lat2 = ToRadians(other.Latitude);
+
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(lat1) * Math.Cos(lat2) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return EarthRadiusKm * c;
+    }
+
+    internal static double ToRadians(double degrees) => degrees * Math.PI / 180d;
+
+    public override string ToString() => $"({Latitude:F5}, {Longitude:F5})";
+}
