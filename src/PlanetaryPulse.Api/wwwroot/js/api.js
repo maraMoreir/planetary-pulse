@@ -19,5 +19,6 @@ export const api = {
   areas: () => request("/monitored-areas"),
   areaImpacts: id => request(`/monitored-areas/${id}/impacts`),
   createArea: area => request("/monitored-areas", { method: "POST", body: JSON.stringify(area) }),
+  deleteArea: id => request(`/monitored-areas/${id}`, { method: "DELETE" }),
   syncStatus: () => request("/sync/status"),
 };

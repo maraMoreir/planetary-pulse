@@ -193,8 +193,9 @@ function renderOverlays() {
   const paths = [], rings = [], labels = [], caps = [];
   const cap = (lat, lon, radiusKm, color) => caps.push({
     cap: color,
-    // GeoJSON usa [lon, lat] e anel no sentido anti-horário
-    geometry: { type: "Polygon", coordinates: [circle(lat, lon, radiusKm).map(([la, lo]) => [lo, la]).reverse()] },
+    // [lon, lat] e anel no sentido horário (convenção do d3-geo usada pelo globo; no sentido inverso o
+    // polígono vira o "resto do planeta")
+    geometry: { type: "Polygon", coordinates: [circle(lat, lon, radiusKm).map(([la, lo]) => [lo, la])] },
   });
 
   for (const a of state.areas) {
@@ -453,6 +454,7 @@ function renderAreaView() {
       <dt>Raio</dt><dd>${fmtInt(area.radiusKm)} km <span class="muted">(alerta até ${fmtInt(area.radiusKm * 1.5)} km)</span></dd>
       <dt>Impactos</dt><dd>${impacts.length ? Object.entries(bySeverity).map(([s, n]) => `<span class="badge ${s}">${n} ${SEVERITY_LABEL[s]}</span>`).join(" ") : "nenhum no momento"}</dd>
     </dl>
+    <button class="back danger" id="delete-area">Remover área</button>
     <div class="panel-title"><span>Eventos afetando a área</span><span class="tick">${String(impacts.length).padStart(2, "0")}</span></div>
     ${impacts.length ? `<ul class="list">${impacts.map(i => `
       <li data-event="${esc(i.event.id)}">
@@ -462,6 +464,22 @@ function renderAreaView() {
       </li>`).join("")}</ul>` : `<div class="empty-state">Nenhum evento ativo dentro do raio ou da faixa de alerta desta área.</div>`}`;
 
   $("#back").addEventListener("click", () => show({ name: "areas" }));
+  $("#delete-area").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    if (btn.dataset.confirm !== "1") {
+      btn.dataset.confirm = "1";
+      btn.textContent = "Clique de novo para confirmar a remoção";
+      return;
+    }
+    try {
+      await api.deleteArea(area.id);
+      toast(`Área "${area.name}" removida`);
+      show({ name: "areas" });
+      await loadAreas();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
   detail.querySelectorAll("[data-event]").forEach(li => li.addEventListener("click", () => openEvent(li.dataset.event, { from: state.view })));
 }
 

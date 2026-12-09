@@ -179,6 +179,10 @@ public sealed class ApiTests : IAsyncLifetime
 
         var areas = await Get<List<MonitoredAreaDto>>("/api/v1/monitored-areas");
         Assert.Equal(0, Assert.Single(areas!).ActiveImpacts);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/v1/monitored-areas/{area.Id}")).StatusCode);
+        Assert.Empty((await Get<List<MonitoredAreaDto>>("/api/v1/monitored-areas"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync($"/api/v1/monitored-areas/{area.Id}")).StatusCode);
     }
 
     [Fact]
