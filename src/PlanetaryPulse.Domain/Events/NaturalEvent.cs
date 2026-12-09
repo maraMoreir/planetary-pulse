@@ -71,7 +71,7 @@ public sealed class NaturalEvent
 
         var changes = EventChanges.None;
 
-        if (snapshot.Title != Title || snapshot.Description != Description || snapshot.Category != Category ||
+        if (snapshot.Title.Trim() != Title || NormalizeText(snapshot.Description) != Description || snapshot.Category != Category ||
             snapshot.Link != Link || !snapshot.Sources.SequenceEqual(Sources))
         {
             ApplyDetails(snapshot);
@@ -131,7 +131,7 @@ public sealed class NaturalEvent
     private void ApplyDetails(EventSnapshot s)
     {
         Title = s.Title.Trim();
-        Description = string.IsNullOrWhiteSpace(s.Description) ? null : s.Description.Trim();
+        Description = NormalizeText(s.Description);
         Link = s.Link;
         Category = s.Category;
         SourceCategoryId = s.SourceCategoryId;
@@ -159,6 +159,8 @@ public sealed class NaturalEvent
 
     private void Record(DateTime now, EventUpdateKind kind, string description) =>
         _history.Add(new EventUpdate(Id, now, kind, description));
+
+    private static string? NormalizeText(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static string Format(double? value, string? unit) => value is null ? "n/d" : $"{value} {unit}".Trim();
 

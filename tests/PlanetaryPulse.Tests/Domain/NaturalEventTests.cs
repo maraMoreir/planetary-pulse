@@ -82,6 +82,15 @@ public class NaturalEventTests
         Assert.Equal("Hurricane Renamed", e.Title);
     }
 
+    [Theory]
+    [InlineData("Hurricane Test  ", "  descrição com espaços ")]
+    [InlineData("Hurricane Test", "")]
+    public void Texto_com_espacos_nao_conta_como_mudanca(string title, string description)
+    {
+        var e = NaturalEvent.Create(Storm() with { Title = title, Description = description }, Now);
+        Assert.Equal(EventChanges.None, e.Apply(Storm() with { Title = title, Description = description }, Now.AddHours(1)));
+    }
+
     [Fact]
     public void Evento_sem_geometria_e_rejeitado() =>
         Assert.Throws<DomainException>(() => NaturalEvent.Create(Storm() with { Geometries = [] }, Now));
