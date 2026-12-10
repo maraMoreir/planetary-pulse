@@ -263,10 +263,3 @@ Observações do plano gratuito do Render: o serviço dorme após ~15 min sem ac
 Para monitoramento contínuo, use um plano pago ou um ping externo periódico em `/health`.
 
 Também dá para rodar a mesma imagem em qualquer lugar com Docker: `docker compose up --build` sobe API + PostGIS.
-
-## Próximos passos sugeridos
-
-- Autenticação (ex.: chave de API ou login) antes de abrir o cadastro de áreas ao público, e proteger `/metrics`.
-- Áreas como polígono/linha (rotas) além de raio, aproveitando o PostGIS (`ST_Intersects`).
-- Cache L2 distribuído (Redis) se a API rodar com várias réplicas.
-- Notificações por e-mail e preferências de alerta por área.
