@@ -1,15 +1,17 @@
-using Microsoft.EntityFrameworkCore;
-using PlanetaryPulse.Infrastructure.Persistence;
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using PlanetaryPulse.Infrastructure.Climate;
 using PlanetaryPulse.Infrastructure.Eonet;
+using PlanetaryPulse.Infrastructure.Impacts;
+using PlanetaryPulse.Infrastructure.Persistence;
 using PlanetaryPulse.Infrastructure.Sync;
 
 namespace PlanetaryPulse.Tests.Api;
 
-/// <summary>Captura os POSTs feitos aos webhooks de alerta.</summary>
 public sealed class CapturingHandler : HttpMessageHandler
 {
     public List<(Uri Url, string Body)> Requests { get; } = [];
@@ -17,35 +19,38 @@ public sealed class CapturingHandler : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Requests.Add((request.RequestUri!, await request.Content!.ReadAsStringAsync(ct)));
-        return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+        return new HttpResponseMessage(HttpStatusCode.OK);
     }
 }
 
-/// <summary>NASA POWER falsa: devolve 22 °C de média e um dia sem dado (-999).</summary>
-public sealed class FakePowerClient : PlanetaryPulse.Infrastructure.Climate.IPowerClient
+public sealed class FakePowerClient : IPowerClient
 {
     public Exception? Failure { get; set; }
     public (double Lat, double Lon, DateOnly Start, DateOnly End)? LastRequest { get; private set; }
 
-    public Task<PlanetaryPulse.Infrastructure.Climate.PowerDailyResponse> GetDailyAsync(double latitude, double longitude, DateOnly start, DateOnly end, CancellationToken ct)
+    public Task<PowerDailyResponse> GetDailyAsync(double latitude, double longitude, DateOnly start, DateOnly end, CancellationToken ct)
     {
-        if (Failure is not null) throw Failure;
+        if (Failure is not null)
+            throw Failure;
+
         LastRequest = (latitude, longitude, start, end);
-        IReadOnlyDictionary<string, double> Series(Func<int, double> value) =>
-            Enumerable.Range(0, end.DayNumber - start.DayNumber + 1).ToDictionary(i => start.AddDays(i).ToString("yyyyMMdd"), value);
-        return Task.FromResult(new PlanetaryPulse.Infrastructure.Climate.PowerDailyResponse(new Dictionary<string, IReadOnlyDictionary<string, double>>
+
+        IReadOnlyDictionary<string, double> Series(Func<int, double> valueForDay) =>
+            Enumerable.Range(0, end.DayNumber - start.DayNumber + 1)
+                .ToDictionary(dayIndex => start.AddDays(dayIndex).ToString("yyyyMMdd"), valueForDay);
+
+        return Task.FromResult(new PowerDailyResponse(new Dictionary<string, IReadOnlyDictionary<string, double>>
         {
-            ["T2M"] = Series(i => 20 + i),
-            ["T2M_MAX"] = Series(i => 28 + i),
-            ["T2M_MIN"] = Series(i => 15),
-            ["PRECTOTCORR"] = Series(i => i == 0 ? -999 : 2.5),
-            ["RH2M"] = Series(i => 60),
-            ["WS2M"] = Series(i => 3),
+            ["T2M"] = Series(dayIndex => 20 + dayIndex),
+            ["T2M_MAX"] = Series(dayIndex => 28 + dayIndex),
+            ["T2M_MIN"] = Series(_ => 15),
+            ["PRECTOTCORR"] = Series(dayIndex => dayIndex == 0 ? -999 : 2.5),
+            ["RH2M"] = Series(_ => 60),
+            ["WS2M"] = Series(_ => 3),
         }));
     }
 }
 
-/// <summary>EONET falsa, controlada pelo teste.</summary>
 public sealed class FakeEonetClient : IEonetClient
 {
     public List<EonetEvent> Open { get; set; } = [];
@@ -59,8 +64,8 @@ public sealed class FakeEonetClient : IEonetClient
 }
 
 /// <summary>
-/// API real com worker desligado (o teste dispara o sync). Usa SQLite em arquivo temporário; se a variável
-/// <c>PULSE_TEST_POSTGRES</c> trouxer uma connection string, roda contra PostgreSQL num banco descartável.
+/// API real com o worker desligado. Usa SQLite em arquivo temporário ou, se <c>PULSE_TEST_POSTGRES</c>
+/// trouxer uma connection string, PostgreSQL num banco descartável.
 /// </summary>
 public sealed class PulseApiFactory : WebApplicationFactory<Program>
 {
@@ -75,10 +80,10 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        if (PostgresBase is { Length: > 0 } pg)
+        if (PostgresBase is { Length: > 0 } postgresConnection)
         {
             builder.UseSetting("Database:Provider", "Postgres");
-            builder.UseSetting("ConnectionStrings:Pulse", $"{pg};Database={_pgDatabase}");
+            builder.UseSetting("ConnectionStrings:Pulse", $"{postgresConnection};Database={_pgDatabase}");
         }
         else
         {
@@ -93,9 +98,9 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<IEonetClient>();
             services.AddSingleton<IEonetClient>(Eonet);
-            services.RemoveAll<PlanetaryPulse.Infrastructure.Climate.IPowerClient>();
-            services.AddSingleton<PlanetaryPulse.Infrastructure.Climate.IPowerClient>(Power);
-            services.AddHttpClient(PlanetaryPulse.Infrastructure.Impacts.AlertDispatcher.HttpClientName)
+            services.RemoveAll<IPowerClient>();
+            services.AddSingleton<IPowerClient>(Power);
+            services.AddHttpClient(AlertDispatcher.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => Webhook);
         });
     }
@@ -109,13 +114,19 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && PostgresBase is { Length: > 0 } pg)
+        if (disposing && PostgresBase is { Length: > 0 } postgresConnection)
         {
-            var options = new DbContextOptionsBuilder<PulseDbContext>().UseNpgsql($"{pg};Database={_pgDatabase}").Options;
-            using var db = new PulseDbContext(options);
-            db.Database.EnsureDeleted();
+            var options = new DbContextOptionsBuilder<PulseDbContext>().UseNpgsql($"{postgresConnection};Database={_pgDatabase}").Options;
+            using var dbContext = new PulseDbContext(options);
+            dbContext.Database.EnsureDeleted();
         }
 
-        try { File.Delete(_dbPath); } catch (IOException) { }
+        try
+        {
+            File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+        }
     }
 }

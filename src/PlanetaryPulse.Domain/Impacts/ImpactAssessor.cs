@@ -20,15 +20,17 @@ public static class ImpactAssessor
 
     public static ImpactAssessment? Assess(NaturalEvent naturalEvent, MonitoredArea area)
     {
-        if (naturalEvent.Status != EventStatus.Open) return null;
+        if (naturalEvent.Status != EventStatus.Open)
+            return null;
 
         var region = area.Region;
-        var distance = naturalEvent.LatestGeometry.Shape.DistanceKmFrom(region.Center);
-        var alertRadius = region.RadiusKm * (1 + ProximityBufferRatio);
-        if (distance > alertRadius) return null;
+        var distanceKm = naturalEvent.LatestGeometry.Shape.DistanceKmFrom(region.Center);
+        var alertRadiusKm = region.RadiusKm * (1 + ProximityBufferRatio);
+        if (distanceKm > alertRadiusKm)
+            return null;
 
-        var ratio = distance / region.RadiusKm;
-        var severity = ratio switch
+        var distanceRatio = distanceKm / region.RadiusKm;
+        var severity = distanceRatio switch
         {
             <= 0.25 => ImpactSeverity.Critical,
             <= 0.5 => ImpactSeverity.High,
@@ -36,15 +38,17 @@ public static class ImpactAssessor
             _ => ImpactSeverity.Low,
         };
 
-        if (IsHighMagnitude(naturalEvent) && severity < ImpactSeverity.Critical) severity++;
+        if (IsHighMagnitude(naturalEvent) && severity < ImpactSeverity.Critical)
+            severity++;
 
-        return new ImpactAssessment(distance, severity);
+        return new ImpactAssessment(distanceKm, severity);
     }
 
-    private static bool IsHighMagnitude(NaturalEvent e) => (e.LatestMagnitudeValue, e.LatestMagnitudeUnit?.ToLowerInvariant()) switch
-    {
-        (>= 64, "kts") => true,     // categoria 1+ na escala Saffir-Simpson
-        (>= 10_000, "acres") => true,
-        _ => false,
-    };
+    private static bool IsHighMagnitude(NaturalEvent naturalEvent) =>
+        (naturalEvent.LatestMagnitudeValue, naturalEvent.LatestMagnitudeUnit?.ToLowerInvariant()) switch
+        {
+            (>= 64, "kts") => true,
+            (>= 10_000, "acres") => true,
+            _ => false,
+        };
 }

@@ -16,7 +16,6 @@ public static class EventChangesExtensions
 {
     extension(EventChanges changes)
     {
-        /// <summary>Mudanças que exigem reavaliar o cruzamento com as áreas monitoradas.</summary>
         public bool AffectsImpacts =>
             (changes & (EventChanges.Created | EventChanges.GeometryChanged | EventChanges.MagnitudeChanged |
                         EventChanges.Closed | EventChanges.Reopened)) != 0;

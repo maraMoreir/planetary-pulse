@@ -1,11 +1,12 @@
-using PlanetaryPulse.Infrastructure.Climate;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using PlanetaryPulse.Domain.Events;
 using PlanetaryPulse.Domain.Geo;
+using PlanetaryPulse.Infrastructure.Climate;
 using PlanetaryPulse.Infrastructure.Queries;
 
 namespace PlanetaryPulse.Api.Endpoints;
 
-/// <summary>Parâmetros de query de <c>GET /api/v1/events</c>.</summary>
 public sealed record EventSearchQuery(
     string? Category,
     string? Status,
@@ -17,7 +18,6 @@ public sealed record EventSearchQuery(
     int? Page,
     int? PageSize);
 
-/// <summary>Resultado da validação dos filtros: critérios prontos ou erros (union do C# 15).</summary>
 public union SearchValidation(EventSearchCriteria, ValidationErrors);
 
 public static class EventEndpoints
@@ -63,10 +63,12 @@ public static class EventEndpoints
                 {
                     return await climate.GetForEventAsync(id, ct) is { } context ? Results.Ok(context) : Results.NotFound();
                 }
-                catch (Exception ex) when (ex is HttpRequestException or Polly.Timeout.TimeoutRejectedException or Polly.CircuitBreaker.BrokenCircuitException)
+                catch (Exception exception) when (exception is HttpRequestException or TimeoutRejectedException or BrokenCircuitException)
                 {
-                    logger.LogWarning(ex, "NASA POWER indisponível para o evento {EventId}", id);
-                    return Results.Problem(title: "Contexto climático indisponível", detail: "A NASA POWER não respondeu. Tente novamente em instantes.",
+                    logger.LogWarning(exception, "NASA POWER indisponível para o evento {EventId}", id);
+                    return Results.Problem(
+                        title: "Contexto climático indisponível",
+                        detail: "A NASA POWER não respondeu. Tente novamente em instantes.",
                         statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
             })
@@ -79,18 +81,25 @@ public static class EventEndpoints
         return api;
     }
 
-    internal static SearchValidation Validate(EventSearchQuery q)
+    internal static SearchValidation Validate(EventSearchQuery query)
     {
         var errors = new ValidationErrors();
 
         EventCategory? category = null;
-        if (!string.IsNullOrWhiteSpace(q.Category))
+        if (!string.IsNullOrWhiteSpace(query.Category))
         {
-            if (EventCategory.TryFromCode(q.Category, out var c)) category = c;
-            else errors.Add("category", $"Categoria desconhecida. Valores aceitos: {string.Join(", ", EventCategory.All.Select(x => x.Code))}.");
+            if (EventCategory.TryFromCode(query.Category, out var parsedCategory))
+            {
+                category = parsedCategory;
+            }
+            else
+            {
+                var acceptedCodes = EventCategory.All.Select(knownCategory => knownCategory.Code);
+                errors.Add("category", $"Categoria desconhecida. Valores aceitos: {string.Join(", ", acceptedCodes)}.");
+            }
         }
 
-        EventStatus? status = q.Status?.Trim().ToLowerInvariant() switch
+        EventStatus? status = query.Status?.Trim().ToLowerInvariant() switch
         {
             null or "" or "all" => null,
             "open" => EventStatus.Open,
@@ -98,35 +107,39 @@ public static class EventEndpoints
             _ => Invalid<EventStatus>(errors, "status", "Use open, closed ou all."),
         };
 
-        if (q.From is { } from && q.To is { } to && from > to)
+        if (query.From is { } from && query.To is { } to && from > to)
             errors.Add("from", "'from' deve ser anterior ou igual a 'to'.");
 
         GeoRadius? near = null;
-        var proximityParams = new[] { q.Lat, q.Lon, q.RadiusKm }.Count(v => v is not null);
-        if (proximityParams is > 0 and < 3)
+        var proximityParameterCount = new[] { query.Lat, query.Lon, query.RadiusKm }.Count(value => value is not null);
+        if (proximityParameterCount is > 0 and < 3)
         {
             errors.Add("radiusKm", "Para filtrar por proximidade informe lat, lon e radiusKm juntos.");
         }
-        else if (proximityParams == 3)
+        else if (proximityParameterCount == 3)
         {
-            if (!GeoCoordinate.TryCreate(q.Lat!.Value, q.Lon!.Value, out var center))
+            if (!GeoCoordinate.TryCreate(query.Lat!.Value, query.Lon!.Value, out var center))
                 errors.Add("lat", "Coordenada inválida: lat ∈ [-90, 90] e lon ∈ [-180, 180].");
-            else if (q.RadiusKm is not (> 0 and <= GeoRadius.MaxRadiusKm))
+            else if (query.RadiusKm is not (> 0 and <= GeoRadius.MaxRadiusKm))
                 errors.Add("radiusKm", $"radiusKm deve ser > 0 e ≤ {GeoRadius.MaxRadiusKm}.");
             else
-                near = new GeoRadius(center, q.RadiusKm.Value);
+                near = new GeoRadius(center, query.RadiusKm.Value);
         }
 
-        var page = q.Page ?? 1;
-        var pageSize = q.PageSize ?? 20;
-        if (page < 1) errors.Add("page", "page deve ser ≥ 1.");
-        if (pageSize is < 1 or > EventSearchCriteria.MaxPageSize) errors.Add("pageSize", $"pageSize deve estar entre 1 e {EventSearchCriteria.MaxPageSize}.");
+        var page = query.Page ?? 1;
+        var pageSize = query.PageSize ?? 20;
+        if (page < 1)
+            errors.Add("page", "page deve ser ≥ 1.");
+        if (pageSize is < 1 or > EventSearchCriteria.MaxPageSize)
+            errors.Add("pageSize", $"pageSize deve estar entre 1 e {EventSearchCriteria.MaxPageSize}.");
 
-        if (errors.Any) return errors;
-        return new EventSearchCriteria(category, status, q.From?.UtcDateTime, q.To?.UtcDateTime, near, page, pageSize);
+        if (errors.Any)
+            return errors;
+
+        return new EventSearchCriteria(category, status, query.From?.UtcDateTime, query.To?.UtcDateTime, near, page, pageSize);
     }
 
-    private static T? Invalid<T>(ValidationErrors errors, string field, string message) where T : struct
+    private static TValue? Invalid<TValue>(ValidationErrors errors, string field, string message) where TValue : struct
     {
         errors.Add(field, message);
         return null;

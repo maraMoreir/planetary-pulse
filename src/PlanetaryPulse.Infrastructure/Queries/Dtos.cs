@@ -4,7 +4,7 @@ using PlanetaryPulse.Domain.Impacts;
 
 namespace PlanetaryPulse.Infrastructure.Queries;
 
-public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
+public sealed record PagedResult<TItem>(IReadOnlyList<TItem> Items, int Page, int PageSize, int TotalCount)
 {
     public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
@@ -27,7 +27,6 @@ public sealed record EventSummaryDto(
     MagnitudeDto? LatestMagnitude,
     double? DistanceKm);
 
-/// <summary>Linha compacta para plotar milhares de eventos no mapa de uma vez.</summary>
 public sealed record MapEventDto(
     string Id,
     string Title,
@@ -42,7 +41,7 @@ public sealed record MapEventDto(
 
 public sealed record BoundingBoxDto(double MinLatitude, double MinLongitude, double MaxLatitude, double MaxLongitude);
 
-/// <summary>Geometria no formato GeoJSON (coordenadas [lon, lat]) para facilitar o consumo por mapas.</summary>
+/// <summary>Geometria no formato GeoJSON, com coordenadas em [lon, lat].</summary>
 public sealed record GeometryDto(DateTime ObservedAt, string Type, object Coordinates, MagnitudeDto? Magnitude);
 
 public sealed record EventUpdateDto(DateTime RecordedAt, EventUpdateKind Kind, string Description);
@@ -104,7 +103,8 @@ public sealed record SyncStatusDto(
 
 internal static class Mapping
 {
-    public static CategoryDto ToDto(this EventCategory c) => new(c.Code, c.Name);
+    public static CategoryDto ToDto(this EventCategory category) => new(category.Code, category.Name);
 
-    public static MagnitudeDto? Magnitude(double? value, string? unit) => value is { } v ? new MagnitudeDto(v, unit) : null;
+    public static MagnitudeDto? Magnitude(double? value, string? unit) =>
+        value is { } magnitudeValue ? new MagnitudeDto(magnitudeValue, unit) : null;
 }

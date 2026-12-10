@@ -11,7 +11,7 @@ public class PulseDbContext : DbContext
 {
     public PulseDbContext(DbContextOptions<PulseDbContext> options) : base(options) { }
 
-    /// <summary>Para os contextos específicos de provedor (cada um com o seu conjunto de migrations).</summary>
+    /// <summary>Usado pelos contextos específicos de provedor, cada um com o seu conjunto de migrations.</summary>
     protected PulseDbContext(DbContextOptions options) : base(options) { }
 
     public DbSet<NaturalEvent> Events => Set<NaturalEvent>();
@@ -21,106 +21,108 @@ public class PulseDbContext : DbContext
     public DbSet<AreaImpactMatch> AreaImpactMatches => Set<AreaImpactMatch>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
 
-    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        builder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
-        builder.Properties<Enum>().HaveConversion<string>().HaveMaxLength(32);
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<Enum>().HaveConversion<string>().HaveMaxLength(32);
     }
 
-    protected override void OnModelCreating(ModelBuilder model)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        model.Entity<NaturalEvent>(e =>
+        modelBuilder.Entity<NaturalEvent>(entity =>
         {
-            e.ToTable("natural_events");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.Id).HasMaxLength(64);
-            e.Property(x => x.Title).HasMaxLength(500).IsRequired();
-            e.Property(x => x.Link).HasMaxLength(1000);
-            e.Property(x => x.Category).HasColumnName("category_code").HasMaxLength(32)
+            entity.ToTable("natural_events");
+            entity.HasKey(naturalEvent => naturalEvent.Id);
+            entity.Property(naturalEvent => naturalEvent.Id).HasMaxLength(64);
+            entity.Property(naturalEvent => naturalEvent.Title).HasMaxLength(500).IsRequired();
+            entity.Property(naturalEvent => naturalEvent.Link).HasMaxLength(1000);
+            entity.Property(naturalEvent => naturalEvent.Category).HasColumnName("category_code").HasMaxLength(32)
                 .HasConversion<EventCategoryConverter>();
-            e.Property(x => x.SourceCategoryId).HasMaxLength(64);
-            e.Property(x => x.LatestMagnitudeUnit).HasMaxLength(32);
-            e.Property(x => x.Sources).HasConversion(new SourcesConverter(), SourcesConverter.Comparer);
-            e.Ignore(x => x.LatestPosition);
-            e.Ignore(x => x.LatestGeometry);
+            entity.Property(naturalEvent => naturalEvent.SourceCategoryId).HasMaxLength(64);
+            entity.Property(naturalEvent => naturalEvent.LatestMagnitudeUnit).HasMaxLength(32);
+            entity.Property(naturalEvent => naturalEvent.Sources).HasConversion(new SourcesConverter(), SourcesConverter.Comparer);
+            entity.Ignore(naturalEvent => naturalEvent.LatestPosition);
+            entity.Ignore(naturalEvent => naturalEvent.LatestGeometry);
 
-            e.HasMany(x => x.Geometries).WithOne().HasForeignKey(g => g.EventId).OnDelete(DeleteBehavior.Cascade);
-            e.HasMany(x => x.History).WithOne().HasForeignKey(h => h.EventId).OnDelete(DeleteBehavior.Cascade);
-            e.Navigation(x => x.Geometries).UsePropertyAccessMode(PropertyAccessMode.Field);
-            e.Navigation(x => x.History).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.HasMany(naturalEvent => naturalEvent.Geometries)
+                .WithOne()
+                .HasForeignKey(geometry => geometry.EventId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(naturalEvent => naturalEvent.History)
+                .WithOne()
+                .HasForeignKey(update => update.EventId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(naturalEvent => naturalEvent.Geometries).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.Navigation(naturalEvent => naturalEvent.History).UsePropertyAccessMode(PropertyAccessMode.Field);
 
-            // Filtros mais usados: status + categoria + janela de datas.
-            e.HasIndex(x => new { x.Status, x.Category, x.LastObservedAt });
-            e.HasIndex(x => x.LastObservedAt);
-            // Pré-filtro espacial (bounding box) antes do Haversine.
-            e.HasIndex(x => new { x.LatestLatitude, x.LatestLongitude });
+            entity.HasIndex(naturalEvent => new { naturalEvent.Status, naturalEvent.Category, naturalEvent.LastObservedAt });
+            entity.HasIndex(naturalEvent => naturalEvent.LastObservedAt);
+            entity.HasIndex(naturalEvent => new { naturalEvent.LatestLatitude, naturalEvent.LatestLongitude });
         });
 
-        model.Entity<EventGeometry>(g =>
+        modelBuilder.Entity<EventGeometry>(entity =>
         {
-            g.ToTable("event_geometries");
-            g.HasKey(x => x.Id);
-            g.Property(x => x.Shape).HasConversion(new GeoShapeConverter(), GeoShapeConverter.Comparer).IsRequired();
-            g.Property(x => x.MagnitudeUnit).HasMaxLength(32);
-            g.HasIndex(x => new { x.EventId, x.ObservedAt }).IsUnique();
+            entity.ToTable("event_geometries");
+            entity.HasKey(geometry => geometry.Id);
+            entity.Property(geometry => geometry.Shape).HasConversion(new GeoShapeConverter(), GeoShapeConverter.Comparer).IsRequired();
+            entity.Property(geometry => geometry.MagnitudeUnit).HasMaxLength(32);
+            entity.HasIndex(geometry => new { geometry.EventId, geometry.ObservedAt }).IsUnique();
         });
 
-        model.Entity<EventUpdate>(h =>
+        modelBuilder.Entity<EventUpdate>(entity =>
         {
-            h.ToTable("event_updates");
-            h.HasKey(x => x.Id);
-            h.Property(x => x.Description).HasMaxLength(1000);
-            h.HasIndex(x => new { x.EventId, x.RecordedAt });
+            entity.ToTable("event_updates");
+            entity.HasKey(update => update.Id);
+            entity.Property(update => update.Description).HasMaxLength(1000);
+            entity.HasIndex(update => new { update.EventId, update.RecordedAt });
         });
 
-        model.Entity<MonitoredArea>(a =>
+        modelBuilder.Entity<MonitoredArea>(entity =>
         {
-            a.ToTable("monitored_areas");
-            a.HasKey(x => x.Id);
-            a.Property(x => x.Name).HasMaxLength(MonitoredArea.MaxNameLength).IsRequired();
-            a.Ignore(x => x.Region);
-            a.HasIndex(x => x.Name);
+            entity.ToTable("monitored_areas");
+            entity.HasKey(area => area.Id);
+            entity.Property(area => area.Name).HasMaxLength(MonitoredArea.MaxNameLength).IsRequired();
+            entity.Ignore(area => area.Region);
+            entity.HasIndex(area => area.Name);
         });
 
-        model.Entity<AreaImpactMatch>(m =>
+        modelBuilder.Entity<AreaImpactMatch>(entity =>
         {
-            m.ToTable("area_impact_matches");
-            m.HasKey(x => x.Id);
-            m.Property(x => x.EventId).HasMaxLength(64);
-            m.HasIndex(x => new { x.AreaId, x.EventId }).IsUnique();
-            m.HasIndex(x => new { x.AreaId, x.IsActive, x.Severity });
-            m.HasIndex(x => x.EventId);
-            m.HasOne<MonitoredArea>().WithMany().HasForeignKey(x => x.AreaId).OnDelete(DeleteBehavior.Cascade);
-            m.HasOne<NaturalEvent>().WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable("area_impact_matches");
+            entity.HasKey(match => match.Id);
+            entity.Property(match => match.EventId).HasMaxLength(64);
+            entity.HasIndex(match => new { match.AreaId, match.EventId }).IsUnique();
+            entity.HasIndex(match => new { match.AreaId, match.IsActive, match.Severity });
+            entity.HasIndex(match => match.EventId);
+            entity.HasOne<MonitoredArea>().WithMany().HasForeignKey(match => match.AreaId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<NaturalEvent>().WithMany().HasForeignKey(match => match.EventId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        model.Entity<SyncRun>(s =>
+        modelBuilder.Entity<SyncRun>(entity =>
         {
-            s.ToTable("sync_runs");
-            s.HasKey(x => x.Id);
-            s.Property(x => x.Error).HasMaxLength(2000);
-            s.HasIndex(x => x.StartedAt);
+            entity.ToTable("sync_runs");
+            entity.HasKey(run => run.Id);
+            entity.Property(run => run.Error).HasMaxLength(2000);
+            entity.HasIndex(run => run.StartedAt);
         });
     }
 }
 
-/// <summary>Helpers de consulta espacial traduzíveis para SQL (pré-filtro por caixa).</summary>
 public static class SpatialQueryExtensions
 {
     public static IQueryable<NaturalEvent> WhereLatestPositionIn(this IQueryable<NaturalEvent> query, GeoBoundingBox box)
     {
-        query = query.Where(e => e.LatestLatitude >= box.MinLatitude && e.LatestLatitude <= box.MaxLatitude);
+        query = query.Where(naturalEvent => naturalEvent.LatestLatitude >= box.MinLatitude && naturalEvent.LatestLatitude <= box.MaxLatitude);
         return box.CrossesAntimeridian
-            ? query.Where(e => e.LatestLongitude >= box.MinLongitude || e.LatestLongitude <= box.MaxLongitude)
-            : query.Where(e => e.LatestLongitude >= box.MinLongitude && e.LatestLongitude <= box.MaxLongitude);
+            ? query.Where(naturalEvent => naturalEvent.LatestLongitude >= box.MinLongitude || naturalEvent.LatestLongitude <= box.MaxLongitude)
+            : query.Where(naturalEvent => naturalEvent.LatestLongitude >= box.MinLongitude && naturalEvent.LatestLongitude <= box.MaxLongitude);
     }
 
-    /// <summary>Eventos cuja caixa da geometria mais recente intersecta a caixa dada.</summary>
     public static IQueryable<NaturalEvent> WhereExtentIntersects(this IQueryable<NaturalEvent> query, GeoBoundingBox box)
     {
-        query = query.Where(e => e.MinLatitude <= box.MaxLatitude && e.MaxLatitude >= box.MinLatitude);
+        query = query.Where(naturalEvent => naturalEvent.MinLatitude <= box.MaxLatitude && naturalEvent.MaxLatitude >= box.MinLatitude);
         return box.CrossesAntimeridian
-            ? query.Where(e => e.MaxLongitude >= box.MinLongitude || e.MinLongitude <= box.MaxLongitude)
-            : query.Where(e => e.MinLongitude <= box.MaxLongitude && e.MaxLongitude >= box.MinLongitude);
+            ? query.Where(naturalEvent => naturalEvent.MaxLongitude >= box.MinLongitude || naturalEvent.MinLongitude <= box.MaxLongitude)
+            : query.Where(naturalEvent => naturalEvent.MinLongitude <= box.MaxLongitude && naturalEvent.MaxLongitude >= box.MinLongitude);
     }
 }

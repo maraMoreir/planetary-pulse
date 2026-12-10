@@ -13,7 +13,7 @@ public sealed class PowerOptions
     public string BaseUrl { get; set; } = "https://power.larc.nasa.gov/api/";
 }
 
-/// <summary>Série diária de um parâmetro: data (yyyyMMdd) → valor; -999 indica ausência de dado.</summary>
+/// <summary>Séries diárias por parâmetro, indexadas pela data (yyyyMMdd). O valor -999 indica ausência de dado.</summary>
 public sealed record PowerDailyResponse(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Parameters);
 
 public interface IPowerClient
@@ -21,23 +21,26 @@ public interface IPowerClient
     Task<PowerDailyResponse> GetDailyAsync(double latitude, double longitude, DateOnly start, DateOnly end, CancellationToken ct);
 }
 
-/// <summary>Cliente da API NASA POWER (dados meteorológicos diários por ponto).</summary>
-internal sealed class PowerClient(HttpClient http) : IPowerClient
+internal sealed class PowerClient(HttpClient httpClient) : IPowerClient
 {
     public const string Parameters = "T2M,T2M_MAX,T2M_MIN,PRECTOTCORR,RH2M,WS2M";
 
     public async Task<PowerDailyResponse> GetDailyAsync(double latitude, double longitude, DateOnly start, DateOnly end, CancellationToken ct)
     {
-        var inv = CultureInfo.InvariantCulture;
+        var invariantCulture = CultureInfo.InvariantCulture;
         var url = $"temporal/daily/point?parameters={Parameters}&community=RE&format=JSON" +
-                  $"&latitude={latitude.ToString("0.####", inv)}&longitude={longitude.ToString("0.####", inv)}" +
+                  $"&latitude={latitude.ToString("0.####", invariantCulture)}&longitude={longitude.ToString("0.####", invariantCulture)}" +
                   $"&start={start:yyyyMMdd}&end={end:yyyyMMdd}";
 
-        var body = await http.GetFromJsonAsync<Envelope>(url, ct) ?? throw new HttpRequestException("Resposta vazia da NASA POWER.");
-        return new PowerDailyResponse((IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>?)body.Properties?.Parameter ?? new Dictionary<string, IReadOnlyDictionary<string, double>>());
+        var envelope = await httpClient.GetFromJsonAsync<Envelope>(url, ct)
+            ?? throw new HttpRequestException("Resposta vazia da NASA POWER.");
+
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> parameters =
+            envelope.Properties?.Parameter ?? new Dictionary<string, IReadOnlyDictionary<string, double>>();
+        return new PowerDailyResponse(parameters);
     }
 
-    private sealed record Envelope([property: JsonPropertyName("properties")] Props? Properties);
+    private sealed record Envelope([property: JsonPropertyName("properties")] EnvelopeProperties? Properties);
 
-    private sealed record Props([property: JsonPropertyName("parameter")] Dictionary<string, IReadOnlyDictionary<string, double>>? Parameter);
+    private sealed record EnvelopeProperties([property: JsonPropertyName("parameter")] Dictionary<string, IReadOnlyDictionary<string, double>>? Parameter);
 }

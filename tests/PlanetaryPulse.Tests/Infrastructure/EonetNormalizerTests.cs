@@ -1,7 +1,10 @@
+using System.Globalization;
+using System.Text.Json;
 using PlanetaryPulse.Domain.Events;
 using PlanetaryPulse.Domain.Geo;
 using PlanetaryPulse.Infrastructure.Eonet;
 using PlanetaryPulse.Tests.Fixtures;
+using Xunit.Sdk;
 
 namespace PlanetaryPulse.Tests.Infrastructure;
 
@@ -10,10 +13,10 @@ public class EonetNormalizerTests
     private static readonly IReadOnlyList<EonetEvent> Events = FixtureLoader.LoadOpenEvents();
 
     private static EventSnapshot Snapshot(string id) =>
-        EonetNormalizer.Normalize(Events.Single(e => e.Id == id)) switch
+        EonetNormalizer.Normalize(Events.Single(sourceEvent => sourceEvent.Id == id)) switch
         {
-            EventSnapshot s => s,
-            RejectedEvent r => throw new Xunit.Sdk.XunitException($"Rejeitado: {r.Reason}"),
+            EventSnapshot snapshot => snapshot,
+            RejectedEvent rejected => throw new XunitException($"Rejeitado: {rejected.Reason}"),
         };
 
     [Fact]
@@ -47,8 +50,8 @@ public class EonetNormalizerTests
     [Fact]
     public void Evento_com_coordenadas_invalidas_e_rejeitado()
     {
-        var result = EonetNormalizer.Normalize(Events.Single(e => e.Id == "EONET_99999"));
-        var rejected = Assert.IsType<RejectedEvent>(result switch { RejectedEvent r => r, EventSnapshot => null });
+        var result = EonetNormalizer.Normalize(Events.Single(sourceEvent => sourceEvent.Id == "EONET_99999"));
+        var rejected = Assert.IsType<RejectedEvent>(result switch { RejectedEvent rejectedEvent => rejectedEvent, EventSnapshot => null });
         Assert.Equal("EONET_99999", rejected.Id);
     }
 
@@ -64,9 +67,9 @@ public class EonetNormalizerTests
     [InlineData(-190.0, 170.0)]
     [InlineData(180.0, 180.0)]
     [InlineData(-45.5, -45.5)]
-    public void Longitude_alem_do_antimeridiano_e_normalizada(double raw, double expected)
+    public void Longitude_alem_do_antimeridiano_e_normalizada(double rawLongitude, double expected)
     {
-        var json = System.Text.Json.JsonDocument.Parse($"[{raw.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 67.1]").RootElement;
+        var json = JsonDocument.Parse($"[{rawLongitude.ToString(CultureInfo.InvariantCulture)}, 67.1]").RootElement;
         var point = Assert.IsType<PointShape>(EonetNormalizer.TryParseShape("Point", json));
         Assert.Equal(expected, point.Position.Longitude, 9);
         Assert.Equal(67.1, point.Position.Latitude);

@@ -26,8 +26,8 @@ public static class SystemEndpoints
     }
 }
 
-internal sealed class DatabaseHealthCheck(PulseDbContext db) : IHealthCheck
+internal sealed class DatabaseHealthCheck(PulseDbContext dbContext) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default) =>
-        await db.Database.CanConnectAsync(ct) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("Banco indisponível.");
+        await dbContext.Database.CanConnectAsync(ct) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("Banco indisponível.");
 }

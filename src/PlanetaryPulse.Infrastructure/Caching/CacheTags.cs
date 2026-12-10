@@ -1,6 +1,5 @@
 namespace PlanetaryPulse.Infrastructure.Caching;
 
-/// <summary>Tags do HybridCache. Invalidar uma tag derruba todas as entradas associadas (L1 e L2).</summary>
 public static class CacheTags
 {
     public const string Events = "events";

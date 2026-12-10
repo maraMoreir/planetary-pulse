@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace PlanetaryPulse.Infrastructure.Eonet;
 
-// Contrato da EONET API v3 (https://eonet.gsfc.nasa.gov/docs/v3). Só os campos usados.
-
 public sealed record EonetEventsResponse(
     [property: JsonPropertyName("events")] IReadOnlyList<EonetEvent>? Events);
 

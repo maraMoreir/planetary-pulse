@@ -4,9 +4,8 @@ using PlanetaryPulse.Domain.Impacts;
 namespace PlanetaryPulse.Infrastructure.Observability;
 
 /// <summary>
-/// Métricas de sincronização. No exportador Prometheus os contadores recebem o sufixo <c>_total</c>
-/// e o histograma a unidade: <c>eonet_events_upserted_total</c>, <c>area_impacts_matched_total</c>,
-/// <c>eonet_sync_runs_total</c>, <c>eonet_sync_duration_seconds</c>.
+/// Métricas da aplicação. No Prometheus os contadores ganham o sufixo <c>_total</c>
+/// e o histograma a unidade, como <c>eonet_sync_duration_seconds</c>.
 /// </summary>
 public sealed class PulseMetrics
 {

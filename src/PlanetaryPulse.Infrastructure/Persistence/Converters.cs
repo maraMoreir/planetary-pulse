@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using PlanetaryPulse.Domain.Events;
@@ -6,50 +7,59 @@ using PlanetaryPulse.Domain.Geo;
 
 namespace PlanetaryPulse.Infrastructure.Persistence;
 
-/// <summary>Garante DateTime em UTC na ida e na volta (SQLite devolve Kind=Unspecified).</summary>
+/// <summary>Garante DateTime em UTC na ida e na volta, já que o SQLite devolve Kind=Unspecified.</summary>
 internal sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
-    v => v.Kind == DateTimeKind.Utc ? v : v.ToUniversalTime(),
-    v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+    dateTime => dateTime.Kind == DateTimeKind.Utc ? dateTime : dateTime.ToUniversalTime(),
+    storedDateTime => DateTime.SpecifyKind(storedDateTime, DateTimeKind.Utc));
 
 internal sealed class EventCategoryConverter() : ValueConverter<EventCategory, string>(
-    v => v.Code,
-    v => EventCategory.FromCode(v));
+    category => category.Code,
+    code => EventCategory.FromCode(code));
 
-/// <summary>Geometria serializada como JSON compacto {"t":"Polygon","c":[[lon,lat],...]}.</summary>
+/// <summary>Geometria gravada como JSON compacto: {"T":"Polygon","C":[[lon,lat],...]}.</summary>
 internal sealed class GeoShapeConverter() : ValueConverter<GeoShape, string>(
-    v => Serialize(v),
-    v => Deserialize(v))
+    shape => Serialize(shape),
+    json => Deserialize(json))
 {
-    private sealed record Stored(GeometryKind T, double[][] C);
+    private sealed record StoredShape(
+        [property: JsonPropertyName("T")] GeometryKind Kind,
+        [property: JsonPropertyName("C")] double[][] Coordinates);
 
-    private static string Serialize(GeoShape shape) =>
-        JsonSerializer.Serialize(new Stored(shape.Kind, [.. shape.Points.Select(p => new[] { p.Longitude, p.Latitude })]));
+    private static string Serialize(GeoShape shape)
+    {
+        double[][] coordinates = [.. shape.Points.Select(point => new[] { point.Longitude, point.Latitude })];
+        return JsonSerializer.Serialize(new StoredShape(shape.Kind, coordinates));
+    }
 
     private static GeoShape Deserialize(string json)
     {
-        var stored = JsonSerializer.Deserialize<Stored>(json) ?? throw new InvalidOperationException("Geometria inválida no banco.");
-        var points = stored.C.Select(c => GeoCoordinate.FromLonLat(c[0], c[1])).ToArray();
-        return stored.T switch
+        var stored = JsonSerializer.Deserialize<StoredShape>(json)
+            ?? throw new InvalidOperationException("Geometria inválida no banco.");
+        var points = stored.Coordinates
+            .Select(lonLat => GeoCoordinate.FromLonLat(lonLat[0], lonLat[1]))
+            .ToArray();
+
+        return stored.Kind switch
         {
             GeometryKind.Point => GeoShape.Point(points[0]),
             GeometryKind.LineString => GeoShape.Line(points),
             GeometryKind.Polygon => GeoShape.Polygon(points),
-            _ => throw new InvalidOperationException($"Tipo de geometria desconhecido: {stored.T}"),
+            _ => throw new InvalidOperationException($"Tipo de geometria desconhecido: {stored.Kind}"),
         };
     }
 
     public static readonly ValueComparer<GeoShape> Comparer = new(
-        (a, b) => a == null ? b == null : b != null && a.SameGeometryAs(b),
-        v => v.Points.Aggregate((int)v.Kind, (h, p) => HashCode.Combine(h, p)),
-        v => v);
+        (left, right) => left == null ? right == null : right != null && left.SameGeometryAs(right),
+        shape => shape.Points.Aggregate((int)shape.Kind, (hash, point) => HashCode.Combine(hash, point)),
+        shape => shape);
 }
 
 internal sealed class SourcesConverter() : ValueConverter<IReadOnlyList<EventSource>, string>(
-    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
-    v => JsonSerializer.Deserialize<EventSource[]>(v, (JsonSerializerOptions?)null) ?? Array.Empty<EventSource>())
+    sources => JsonSerializer.Serialize(sources, (JsonSerializerOptions?)null),
+    json => JsonSerializer.Deserialize<EventSource[]>(json, (JsonSerializerOptions?)null) ?? Array.Empty<EventSource>())
 {
     public static readonly ValueComparer<IReadOnlyList<EventSource>> Comparer = new(
-        (a, b) => a == null ? b == null : b != null && a.SequenceEqual(b),
-        v => v.Aggregate(0, (h, s) => HashCode.Combine(h, s)),
-        v => v.ToArray());
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        sources => sources.Aggregate(0, (hash, source) => HashCode.Combine(hash, source)),
+        sources => sources.ToArray());
 }

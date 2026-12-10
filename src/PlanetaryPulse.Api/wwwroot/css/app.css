@@ -37,7 +37,6 @@ a { color: var(--amber); }
 #globe:active { cursor: grabbing; }
 body.picking #globe { cursor: crosshair; }
 
-/* ---------- Topbar ---------- */
 .topbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
   padding: 18px 26px; pointer-events: none;
@@ -61,7 +60,6 @@ body.picking #globe { cursor: crosshair; }
 .clock .label, .muted { color: var(--muted); }
 .ghost-link { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--amber); padding-bottom: 2px; }
 
-/* ---------- Panels ---------- */
 .panel {
   position: fixed; z-index: 4; top: 86px; background: var(--glass); backdrop-filter: blur(14px) saturate(120%);
   border: 1px solid var(--line); padding: 18px 18px 20px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
@@ -110,7 +108,6 @@ body.picking #globe { cursor: crosshair; }
 .categories .swatch { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 10px currentColor; background: currentColor; }
 .categories .count { font-variant-numeric: tabular-nums; color: var(--muted); }
 
-/* ---------- Detail panel ---------- */
 .detail-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .back { background: none; border: none; color: var(--muted); cursor: pointer; letter-spacing: .14em; font-size: 10.5px; text-transform: uppercase; padding: 0; }
 .back:hover { color: var(--amber); }
@@ -164,7 +161,6 @@ input[type="range"]::-moz-range-track { height: 1px; background: linear-gradient
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -6px; background: var(--void); border: 1px solid var(--amber); transform: rotate(45deg); box-shadow: 0 0 12px var(--amber); }
 input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; background: var(--void); border: 1px solid var(--amber); transform: rotate(45deg); box-shadow: 0 0 12px var(--amber); border-radius: 0; }
 
-/* ---------- Tesseract dock ---------- */
 .tesseract-dock {
   position: fixed; z-index: 4; left: 26px; bottom: 26px; width: 560px; height: 254px;
   display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center;

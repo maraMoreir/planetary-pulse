@@ -1,6 +1,5 @@
 namespace PlanetaryPulse.Domain.Impacts;
 
-/// <summary>Correspondência entre um evento e uma área monitorada, com distância e severidade.</summary>
 public sealed class AreaImpactMatch
 {
     public Guid Id { get; private set; }

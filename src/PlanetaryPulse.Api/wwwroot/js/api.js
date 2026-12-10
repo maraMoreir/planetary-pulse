@@ -1,4 +1,3 @@
-// Cliente mínimo da API do Planetary Pulse.
 const BASE = "/api/v1";
 
 async function request(path, options = {}) {

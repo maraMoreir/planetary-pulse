@@ -20,63 +20,51 @@ public static class DependencyInjection
     {
         services.TryAddTimeProvider();
 
-        // Banco: SQLite para desenvolvimento/testes, PostgreSQL (com PostGIS) para produção.
         var database = DatabaseSettings.FromConfiguration(configuration);
         services.AddSingleton(database);
         if (database.Provider == DatabaseProvider.Postgres)
-            services.AddDbContext<PulseDbContext>(o => o.UseNpgsql(database.ConnectionString));
+            services.AddDbContext<PulseDbContext>(dbOptions => dbOptions.UseNpgsql(database.ConnectionString));
         else
-            services.AddDbContext<PulseDbContext, SqlitePulseDbContext>(o => o.UseSqlite(database.ConnectionString));
+            services.AddDbContext<PulseDbContext, SqlitePulseDbContext>(dbOptions => dbOptions.UseSqlite(database.ConnectionString));
 
-        // Cache: HybridCache (L1 em memória; L2 distribuído automático se houver IDistributedCache, ex.: Redis).
-        services.AddHybridCache(o =>
-        {
-            // O endpoint do mapa devolve milhares de eventos de uma vez (alguns MB); o padrão é 1 MB.
-            o.MaximumPayloadBytes = 32 * 1024 * 1024;
-        });
+        services.AddHybridCache(cacheOptions => cacheOptions.MaximumPayloadBytes = MaximumCachePayloadBytes);
 
         services.AddOptions<SyncOptions>().Bind(configuration.GetSection(SyncOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<EonetOptions>().Bind(configuration.GetSection(EonetOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<PowerOptions>().Bind(configuration.GetSection(PowerOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<AlertOptions>().Bind(configuration.GetSection(AlertOptions.Section));
 
-        // Cliente EONET com pipeline de resiliência padrão: rate limiter, timeout total, retry com backoff
-        // exponencial + jitter, circuit breaker e timeout por tentativa.
-        services.AddHttpClient<IEonetClient, EonetClient>((sp, http) =>
+        services.AddHttpClient<IEonetClient, EonetClient>((serviceProvider, httpClient) =>
             {
-                var options = sp.GetRequiredService<IOptions<EonetOptions>>().Value;
-                http.BaseAddress = new Uri(options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/");
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetaryPulse/1.0");
-                http.Timeout = Timeout.InfiniteTimeSpan; // quem controla é o pipeline de resiliência
+                var eonetOptions = serviceProvider.GetRequiredService<IOptions<EonetOptions>>().Value;
+                ConfigureApiClient(httpClient, eonetOptions.BaseUrl);
             })
             .AddStandardResilienceHandler()
-            .Configure((HttpStandardResilienceOptions o, IServiceProvider sp) =>
+            .Configure((HttpStandardResilienceOptions resilience, IServiceProvider serviceProvider) =>
             {
-                var eonet = sp.GetRequiredService<IOptions<EonetOptions>>().Value;
-                o.AttemptTimeout.Timeout = eonet.AttemptTimeout;
-                o.TotalRequestTimeout.Timeout = eonet.TotalTimeout;
-                o.CircuitBreaker.SamplingDuration = eonet.AttemptTimeout * 2;
-                o.Retry.MaxRetryAttempts = 3;
+                var eonetOptions = serviceProvider.GetRequiredService<IOptions<EonetOptions>>().Value;
+                resilience.AttemptTimeout.Timeout = eonetOptions.AttemptTimeout;
+                resilience.TotalRequestTimeout.Timeout = eonetOptions.TotalTimeout;
+                resilience.CircuitBreaker.SamplingDuration = eonetOptions.AttemptTimeout * 2;
+                resilience.Retry.MaxRetryAttempts = 3;
             });
 
-        // Contexto climático (NASA POWER), com o mesmo pipeline de resiliência.
-        services.AddOptions<PowerOptions>().Bind(configuration.GetSection(PowerOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
-        services.AddHttpClient<IPowerClient, PowerClient>((sp, http) =>
+        services.AddHttpClient<IPowerClient, PowerClient>((serviceProvider, httpClient) =>
             {
-                http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<PowerOptions>>().Value.BaseUrl.TrimEnd('/') + "/");
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetaryPulse/1.0");
-                http.Timeout = Timeout.InfiniteTimeSpan;
+                var powerOptions = serviceProvider.GetRequiredService<IOptions<PowerOptions>>().Value;
+                ConfigureApiClient(httpClient, powerOptions.BaseUrl);
             })
-            .AddStandardResilienceHandler(o =>
+            .AddStandardResilienceHandler(resilience =>
             {
-                o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(20);
-                o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
-                o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(60);
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(20);
+                resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(60);
             });
-        services.AddScoped<ClimateService>();
 
-        // Alertas por webhook (Alerts:WebhookUrls). Cliente com retry/timeout padrão.
-        services.AddOptions<AlertOptions>().Bind(configuration.GetSection(AlertOptions.Section));
-        services.AddHttpClient(AlertDispatcher.HttpClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+        services.AddHttpClient(AlertDispatcher.HttpClientName, httpClient => httpClient.Timeout = Timeout.InfiniteTimeSpan)
             .AddStandardResilienceHandler();
+
+        services.AddScoped<ClimateService>();
         services.AddSingleton<AlertDispatcher>();
 
         services.AddSingleton<PulseMetrics>();
@@ -90,29 +78,55 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void TryAddTimeProvider(this IServiceCollection services)
-    {
-        if (services.All(d => d.ServiceType != typeof(TimeProvider))) services.AddSingleton(TimeProvider.System);
-    }
-
-    /// <summary>Aplica as migrations pendentes do provedor em uso (PostgreSQL com PostGIS, ou SQLite).</summary>
+    /// <summary>
+    /// Aplica as migrations pendentes do provedor em uso. Um banco SQLite de desenvolvimento criado antes
+    /// das migrations (sem histórico) é recriado, já que guarda só um espelho da EONET e áreas de teste.
+    /// </summary>
     public static async Task EnsurePulseDatabaseAsync(this IServiceProvider services, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
 
-        // Bancos SQLite de desenvolvimento criados antes das migrations (via EnsureCreated) não têm histórico;
-        // como guardam só um espelho da EONET e áreas de teste, são recriados.
-        if (db.Database.IsSqlite() && await db.Database.CanConnectAsync(ct) &&
-            !(await db.Database.GetAppliedMigrationsAsync(ct)).Any() &&
-            (await db.Database.GetPendingMigrationsAsync(ct)).Any() &&
-            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'natural_events'").SingleAsync(ct) > 0)
+        if (await IsLegacySqliteDatabaseAsync(dbContext, ct))
         {
-            scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PlanetaryPulse.Database")
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("PlanetaryPulse.Database")
                 .LogWarning("Banco SQLite de desenvolvimento sem histórico de migrations: recriando o schema.");
-            await db.Database.EnsureDeletedAsync(ct);
+            await dbContext.Database.EnsureDeletedAsync(ct);
         }
 
-        await db.Database.MigrateAsync(ct);
+        await dbContext.Database.MigrateAsync(ct);
+    }
+
+    private const int MaximumCachePayloadBytes = 32 * 1024 * 1024;
+
+    private static void ConfigureApiClient(HttpClient httpClient, string baseUrl)
+    {
+        httpClient.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetaryPulse/1.0");
+        httpClient.Timeout = Timeout.InfiniteTimeSpan;
+    }
+
+    private static void TryAddTimeProvider(this IServiceCollection services)
+    {
+        if (services.All(descriptor => descriptor.ServiceType != typeof(TimeProvider)))
+            services.AddSingleton(TimeProvider.System);
+    }
+
+    private static async Task<bool> IsLegacySqliteDatabaseAsync(PulseDbContext dbContext, CancellationToken ct)
+    {
+        var database = dbContext.Database;
+        if (!database.IsSqlite() || !await database.CanConnectAsync(ct))
+            return false;
+
+        var hasAppliedMigrations = (await database.GetAppliedMigrationsAsync(ct)).Any();
+        var hasPendingMigrations = (await database.GetPendingMigrationsAsync(ct)).Any();
+        if (hasAppliedMigrations || !hasPendingMigrations)
+            return false;
+
+        var eventTableCount = await database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'natural_events'")
+            .SingleAsync(ct);
+        return eventTableCount > 0;
     }
 }

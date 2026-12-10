@@ -17,12 +17,13 @@ public sealed record ClimateContextDto(
 
 /// <summary>
 /// Contexto climático do local do evento: 7 dias de dados diários da NASA POWER terminando na última
-/// observação do evento (a POWER publica com alguns dias de atraso, então a janela termina no máximo há 3 dias).
+/// observação do evento. Como a POWER publica com atraso, a janela termina no máximo 3 dias antes de hoje.
 /// </summary>
-public sealed class ClimateService(PulseDbContext db, IPowerClient power, HybridCache cache, TimeProvider clock)
+public sealed class ClimateService(PulseDbContext dbContext, IPowerClient powerClient, HybridCache cache, TimeProvider clock)
 {
     private const int WindowDays = 7;
     private const int PublicationLagDays = 3;
+    private const double MissingValueThreshold = -990;
 
     private static readonly HybridCacheEntryOptions CacheOptions = new()
     {
@@ -32,45 +33,75 @@ public sealed class ClimateService(PulseDbContext db, IPowerClient power, Hybrid
 
     public async Task<ClimateContextDto?> GetForEventAsync(string eventId, CancellationToken ct)
     {
-        var e = await db.Events.AsNoTracking()
-            .Where(x => x.Id == eventId)
-            .Select(x => new { x.LatestLatitude, x.LatestLongitude, x.LastObservedAt })
+        var location = await dbContext.Events.AsNoTracking()
+            .Where(naturalEvent => naturalEvent.Id == eventId)
+            .Select(naturalEvent => new { naturalEvent.LatestLatitude, naturalEvent.LatestLongitude, naturalEvent.LastObservedAt })
             .FirstOrDefaultAsync(ct);
-        if (e is null) return null;
+        if (location is null)
+            return null;
 
-        var latestAvailable = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-PublicationLagDays);
-        var end = DateOnly.FromDateTime(e.LastObservedAt) is var observed && observed < latestAvailable ? observed : latestAvailable;
+        var latestAvailableDay = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-PublicationLagDays);
+        var lastObservedDay = DateOnly.FromDateTime(location.LastObservedAt);
+        var end = lastObservedDay < latestAvailableDay ? lastObservedDay : latestAvailableDay;
         var start = end.AddDays(-(WindowDays - 1));
-        var (lat, lon) = (Math.Round(e.LatestLatitude, 2), Math.Round(e.LatestLongitude, 2));
+        var latitude = Math.Round(location.LatestLatitude, 2);
+        var longitude = Math.Round(location.LatestLongitude, 2);
 
-        return await cache.GetOrCreateAsync($"climate:v1:{lat}:{lon}:{end:yyyyMMdd}", async token =>
+        return await cache.GetOrCreateAsync($"climate:v1:{latitude}:{longitude}:{end:yyyyMMdd}", async cancellationToken =>
         {
-            var data = await power.GetDailyAsync(lat, lon, start, end, token);
-            return Build(lat, lon, start, end, data);
+            var response = await powerClient.GetDailyAsync(latitude, longitude, start, end, cancellationToken);
+            return Build(latitude, longitude, start, end, response);
         }, CacheOptions, cancellationToken: ct);
     }
 
-    internal static ClimateContextDto Build(double lat, double lon, DateOnly start, DateOnly end, PowerDailyResponse data)
+    internal static ClimateContextDto Build(double latitude, double longitude, DateOnly start, DateOnly end, PowerDailyResponse response)
     {
-        double? Value(string parameter, DateOnly day) =>
-            data.Parameters.TryGetValue(parameter, out var series) && series.TryGetValue(day.ToString("yyyyMMdd"), out var v) && v > -990
-                ? Math.Round(v, 2)
+        double? ValueFor(string parameter, DateOnly day) =>
+            response.Parameters.TryGetValue(parameter, out var series) &&
+            series.TryGetValue(day.ToString("yyyyMMdd"), out var value) &&
+            value > MissingValueThreshold
+                ? Math.Round(value, 2)
                 : null;
 
         var days = new List<ClimateDayDto>();
-        for (var d = start; d <= end; d = d.AddDays(1))
-            days.Add(new ClimateDayDto(d, Value("T2M", d), Value("T2M_MAX", d), Value("T2M_MIN", d),
-                Value("PRECTOTCORR", d), Value("RH2M", d), Value("WS2M", d)));
-
-        static double? Avg(IEnumerable<double?> values) => values.OfType<double>().ToList() is { Count: > 0 } l ? Math.Round(l.Average(), 1) : null;
+        for (var day = start; day <= end; day = day.AddDays(1))
+        {
+            days.Add(new ClimateDayDto(
+                day,
+                TemperatureC: ValueFor("T2M", day),
+                TemperatureMaxC: ValueFor("T2M_MAX", day),
+                TemperatureMinC: ValueFor("T2M_MIN", day),
+                PrecipitationMm: ValueFor("PRECTOTCORR", day),
+                HumidityPct: ValueFor("RH2M", day),
+                WindMs: ValueFor("WS2M", day)));
+        }
 
         var summary = new ClimateSummaryDto(
-            Avg(days.Select(x => x.TemperatureC)),
-            days.Select(x => x.TemperatureMaxC).OfType<double>().DefaultIfEmpty(double.NaN).Max() is var max && !double.IsNaN(max) ? max : null,
-            days.Select(x => x.PrecipitationMm).OfType<double>().ToList() is { Count: > 0 } p ? Math.Round(p.Sum(), 1) : null,
-            Avg(days.Select(x => x.HumidityPct)),
-            Avg(days.Select(x => x.WindMs)));
+            AvgTemperatureC: Average(days.Select(climateDay => climateDay.TemperatureC)),
+            MaxTemperatureC: Maximum(days.Select(climateDay => climateDay.TemperatureMaxC)),
+            TotalPrecipitationMm: Total(days.Select(climateDay => climateDay.PrecipitationMm)),
+            AvgHumidityPct: Average(days.Select(climateDay => climateDay.HumidityPct)),
+            AvgWindMs: Average(days.Select(climateDay => climateDay.WindMs)));
 
-        return new ClimateContextDto("NASA POWER (diário, MERRA-2/GEOS)", lat, lon, start, end, summary, days);
+        return new ClimateContextDto("NASA POWER (diário, MERRA-2/GEOS)", latitude, longitude, start, end, summary, days);
+    }
+
+
+    private static double? Average(IEnumerable<double?> values)
+    {
+        var available = values.OfType<double>().ToList();
+        return available.Count > 0 ? Math.Round(available.Average(), 1) : null;
+    }
+
+    private static double? Maximum(IEnumerable<double?> values)
+    {
+        var available = values.OfType<double>().ToList();
+        return available.Count > 0 ? available.Max() : null;
+    }
+
+    private static double? Total(IEnumerable<double?> values)
+    {
+        var available = values.OfType<double>().ToList();
+        return available.Count > 0 ? Math.Round(available.Sum(), 1) : null;
     }
 }

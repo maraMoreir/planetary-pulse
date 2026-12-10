@@ -1,47 +1,56 @@
-// Hipercubo 4D (tesseract) projetado em 2D. Desenho original em canvas, sem dependências.
-// 16 vértices (±1)^4; arestas ligam vértices que diferem em uma única coordenada (32 arestas).
+const VERTEX_COUNT = 16;
+const DIMENSIONS = 4;
 
 const VERTICES = [];
-for (let i = 0; i < 16; i++) VERTICES.push([0, 1, 2, 3].map(b => (i >> b) & 1 ? 1 : -1));
-
-const EDGES = [];
-for (let i = 0; i < 16; i++)
-  for (let b = 0; b < 4; b++) {
-    const j = i ^ (1 << b);
-    if (i < j) EDGES.push([i, j]);
-  }
-
-function rotate(v, a, b, angle) {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  const out = v.slice();
-  out[a] = v[a] * c - v[b] * s;
-  out[b] = v[a] * s + v[b] * c;
-  return out;
+for (let index = 0; index < VERTEX_COUNT; index++) {
+  VERTICES.push([0, 1, 2, 3].map(axis => ((index >> axis) & 1 ? 1 : -1)));
 }
 
+const EDGES = [];
+for (let from = 0; from < VERTEX_COUNT; from++) {
+  for (let axis = 0; axis < DIMENSIONS; axis++) {
+    const to = from ^ (1 << axis);
+    if (from < to) EDGES.push([from, to]);
+  }
+}
+
+function rotate(vector, firstAxis, secondAxis, angle) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const rotated = vector.slice();
+  rotated[firstAxis] = vector[firstAxis] * cos - vector[secondAxis] * sin;
+  rotated[secondAxis] = vector[firstAxis] * sin + vector[secondAxis] * cos;
+  return rotated;
+}
+
+const depthRatio = depth => (depth + 1.6) / 3.2;
+
+/** Hipercubo 4D projetado em 2D num canvas; a fase acompanha o momento escolhido na linha do tempo. */
 export class Tesseract {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
-    this.phase = 0;          // ligado ao momento escolhido na linha do tempo
-    this.spin = 0;           // rotação contínua
+    this.context = canvas.getContext("2d");
+    this.phase = 0;
+    this.spin = 0;
     this.speed = 0.0035;
-    this.energy = 0;         // pulso visual ao mudar de momento
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.energy = 0;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     const size = canvas.clientWidth || canvas.width;
-    canvas.width = size * this.dpr;
-    canvas.height = size * this.dpr;
+    canvas.width = size * this.pixelRatio;
+    canvas.height = size * this.pixelRatio;
     this.reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     requestAnimationFrame(this.frame);
   }
 
   setPhase(progress) {
-    const next = progress * Math.PI * 2;
-    this.energy = Math.min(1, this.energy + Math.abs(next - this.phase) * 4);
-    this.phase = next;
+    const nextPhase = progress * Math.PI * 2;
+    this.energy = Math.min(1, this.energy + Math.abs(nextPhase - this.phase) * 4);
+    this.phase = nextPhase;
   }
 
-  setPlaying(playing) { this.speed = playing ? 0.012 : 0.0035; }
+  setPlaying(playing) {
+    this.speed = playing ? 0.012 : 0.0035;
+  }
 
   frame = () => {
     if (!this.reduceMotion) this.spin += this.speed;
@@ -50,59 +59,66 @@ export class Tesseract {
     requestAnimationFrame(this.frame);
   };
 
-  project(v) {
-    let p = rotate(v, 0, 3, this.spin * 0.9 + this.phase);        // XW: o "giro" característico do hipercubo
-    p = rotate(p, 1, 3, this.spin * 0.45 + this.phase * 0.5);     // YW
-    p = rotate(p, 2, 3, this.phase * 0.25);                       // ZW
-    p = rotate(p, 0, 1, this.spin * 0.3);                         // XY
-    p = rotate(p, 1, 2, 0.55);                                    // inclinação fixa para leitura 3D
-    const w = 1 / (2.6 - p[3]);                                   // perspectiva 4D → 3D
-    const x = p[0] * w, y = p[1] * w, z = p[2] * w;
-    const k = 1 / (2.4 - z);                                      // perspectiva 3D → 2D
-    return { x: x * k, y: y * k, depth: p[3], z };
+  project(vertex) {
+    let rotated = rotate(vertex, 0, 3, this.spin * 0.9 + this.phase);
+    rotated = rotate(rotated, 1, 3, this.spin * 0.45 + this.phase * 0.5);
+    rotated = rotate(rotated, 2, 3, this.phase * 0.25);
+    rotated = rotate(rotated, 0, 1, this.spin * 0.3);
+    rotated = rotate(rotated, 1, 2, 0.55);
+
+    const perspective4d = 1 / (2.6 - rotated[3]);
+    const x3d = rotated[0] * perspective4d;
+    const y3d = rotated[1] * perspective4d;
+    const z3d = rotated[2] * perspective4d;
+    const perspective3d = 1 / (2.4 - z3d);
+    return { x: x3d * perspective3d, y: y3d * perspective3d, depth: rotated[3], z: z3d };
   }
 
   draw() {
-    const { ctx, canvas } = this;
-    const W = canvas.width, H = canvas.height, scale = W * 0.98;
-    ctx.clearRect(0, 0, W, H);
+    const { context, canvas } = this;
+    const width = canvas.width;
+    const height = canvas.height;
+    const scale = width * 0.98;
+    context.clearRect(0, 0, width, height);
 
-    // Núcleo de luz
-    const glow = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2);
+    const glow = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width / 2);
     glow.addColorStop(0, `rgba(232,166,90,${0.16 + this.energy * 0.25})`);
     glow.addColorStop(1, "rgba(232,166,90,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
 
-    const pts = VERTICES.map(v => this.project(v));
-    const toScreen = p => [W / 2 + p.x * scale, H / 2 + p.y * scale];
+    const projected = VERTICES.map(vertex => this.project(vertex));
+    const toScreen = point => [width / 2 + point.x * scale, height / 2 + point.y * scale];
 
-    ctx.lineCap = "round";
-    for (const [i, j] of EDGES) {
-      const a = pts[i], b = pts[j];
-      const inner = (a.depth + b.depth) / 2;                       // w médio: cubo "interno" x "externo"
-      const t = (inner + 1.6) / 3.2;
-      const [x1, y1] = toScreen(a), [x2, y2] = toScreen(b);
-      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-      const warm = `rgba(232,166,90,${0.25 + t * 0.7})`;
-      const cold = `rgba(143,211,255,${0.2 + (1 - t) * 0.55})`;
-      grad.addColorStop(0, t > 0.5 ? warm : cold);
-      grad.addColorStop(1, t > 0.5 ? cold : warm);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = (0.6 + t * 1.3) * this.dpr;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+    context.lineCap = "round";
+    for (const [fromIndex, toIndex] of EDGES) {
+      const start = projected[fromIndex];
+      const end = projected[toIndex];
+      const ratio = depthRatio((start.depth + end.depth) / 2);
+      const [startX, startY] = toScreen(start);
+      const [endX, endY] = toScreen(end);
+
+      const warm = `rgba(232,166,90,${0.25 + ratio * 0.7})`;
+      const cold = `rgba(143,211,255,${0.2 + (1 - ratio) * 0.55})`;
+      const gradient = context.createLinearGradient(startX, startY, endX, endY);
+      gradient.addColorStop(0, ratio > 0.5 ? warm : cold);
+      gradient.addColorStop(1, ratio > 0.5 ? cold : warm);
+
+      context.strokeStyle = gradient;
+      context.lineWidth = (0.6 + ratio * 1.3) * this.pixelRatio;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.stroke();
     }
 
-    for (const p of pts) {
-      const [x, y] = toScreen(p);
-      const t = (p.depth + 1.6) / 3.2;
-      ctx.fillStyle = `rgba(255,236,210,${0.35 + t * 0.6})`;
-      ctx.beginPath();
-      ctx.arc(x, y, (1 + t * 1.8 + this.energy * 2) * this.dpr, 0, Math.PI * 2);
-      ctx.fill();
+    for (const point of projected) {
+      const [screenX, screenY] = toScreen(point);
+      const ratio = depthRatio(point.depth);
+      context.fillStyle = `rgba(255,236,210,${0.35 + ratio * 0.6})`;
+      context.beginPath();
+      context.arc(screenX, screenY, (1 + ratio * 1.8 + this.energy * 2) * this.pixelRatio, 0, Math.PI * 2);
+      context.fill();
     }
   }
 }

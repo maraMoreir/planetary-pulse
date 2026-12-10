@@ -8,11 +8,9 @@ public sealed class SyncOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Intervalo entre ciclos.</summary>
     [Range(typeof(TimeSpan), "00:00:05", "1.00:00:00")]
     public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(15);
 
-    /// <summary>Quantos dias para trás buscar eventos recém-encerrados.</summary>
     [Range(1, 365)]
     public int ClosedLookbackDays { get; set; } = 30;
 }

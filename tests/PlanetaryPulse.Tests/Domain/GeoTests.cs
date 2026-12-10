@@ -11,9 +11,9 @@ public class GeoTests
     [Fact]
     public void Haversine_distancia_sao_paulo_rio_aproximadamente_361_km()
     {
-        var d = SaoPaulo.DistanceKmTo(RioDeJaneiro);
-        Assert.InRange(d, 355, 365);
-        Assert.Equal(d, RioDeJaneiro.DistanceKmTo(SaoPaulo), 6);
+        var distanceKm = SaoPaulo.DistanceKmTo(RioDeJaneiro);
+        Assert.InRange(distanceKm, 355, 365);
+        Assert.Equal(distanceKm, RioDeJaneiro.DistanceKmTo(SaoPaulo), 6);
     }
 
     [Fact]
@@ -25,18 +25,18 @@ public class GeoTests
     [InlineData(0, 181)]
     [InlineData(0, -180.5)]
     [InlineData(double.NaN, 0)]
-    public void Coordenada_fora_do_intervalo_e_rejeitada(double lat, double lon)
+    public void Coordenada_fora_do_intervalo_e_rejeitada(double latitude, double longitude)
     {
-        Assert.Throws<DomainException>(() => new GeoCoordinate(lat, lon));
-        Assert.False(GeoCoordinate.TryCreate(lat, lon, out _));
+        Assert.Throws<DomainException>(() => new GeoCoordinate(latitude, longitude));
+        Assert.False(GeoCoordinate.TryCreate(latitude, longitude, out _));
     }
 
     [Fact]
     public void FromLonLat_respeita_a_ordem_geojson()
     {
-        var c = GeoCoordinate.FromLonLat(-115.21, 41.02);
-        Assert.Equal(41.02, c.Latitude);
-        Assert.Equal(-115.21, c.Longitude);
+        var coordinate = GeoCoordinate.FromLonLat(-115.21, 41.02);
+        Assert.Equal(41.02, coordinate.Latitude);
+        Assert.Equal(-115.21, coordinate.Longitude);
     }
 
     [Theory]
@@ -87,7 +87,6 @@ public class GeoTests
 
         Assert.Equal(0, square.DistanceKmFrom(new GeoCoordinate(-30.0, -51.2)));
 
-        // ~1 grau de longitude a leste da borda (~96 km nessa latitude)
         var outside = square.DistanceKmFrom(new GeoCoordinate(-30.0, -49.9));
         Assert.InRange(outside, 90, 100);
         Assert.Equal(-30.0, square.Representative.Latitude, 6);
@@ -98,7 +97,6 @@ public class GeoTests
     public void Linha_mede_distancia_ate_o_segmento_e_nao_apenas_aos_vertices()
     {
         var line = GeoShape.Line([new(0, 0), new(0, 10)]);
-        // Ponto 1 grau ao norte do meio da linha: ~111 km, enquanto os vértices estão a ~556 km.
         Assert.InRange(line.DistanceKmFrom(new GeoCoordinate(1, 5)), 105, 125);
     }
 

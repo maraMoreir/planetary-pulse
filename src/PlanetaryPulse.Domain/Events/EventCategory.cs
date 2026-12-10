@@ -1,8 +1,8 @@
 namespace PlanetaryPulse.Domain.Events;
 
 /// <summary>
-/// Categoria normalizada de evento natural. A EONET tem ~13 categorias com ids próprios;
-/// aqui elas são agrupadas num vocabulário estável usado pela API e pelos filtros.
+/// Categoria normalizada de evento natural: agrupa os ids de categoria da EONET
+/// num vocabulário estável usado pela API e pelos filtros.
 /// </summary>
 public sealed record EventCategory
 {
@@ -36,7 +36,7 @@ public sealed record EventCategory
     ];
 
     private static readonly Dictionary<string, EventCategory> ByCode =
-        All.ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
+        All.ToDictionary(category => category.Code, StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, EventCategory> ByEonetId = new(StringComparer.OrdinalIgnoreCase)
     {
