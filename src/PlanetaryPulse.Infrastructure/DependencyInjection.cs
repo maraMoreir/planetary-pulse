@@ -18,17 +18,13 @@ public static class DependencyInjection
     {
         services.TryAddTimeProvider();
 
-        // Banco: SQLite para desenvolvimento/testes, PostgreSQL para produção.
-        var provider = configuration["Database:Provider"] ?? "Sqlite";
-        var connectionString = configuration.GetConnectionString("Pulse") ?? "Data Source=planetary-pulse.db";
+        // Banco: SQLite para desenvolvimento/testes, PostgreSQL (com PostGIS) para produção.
+        var database = DatabaseSettings.FromConfiguration(configuration);
+        services.AddSingleton(database);
         services.AddDbContext<PulseDbContext>(options =>
         {
-            _ = provider.ToLowerInvariant() switch
-            {
-                "postgres" or "postgresql" => options.UseNpgsql(connectionString),
-                "sqlite" => options.UseSqlite(connectionString),
-                _ => throw new InvalidOperationException($"Database:Provider desconhecido: '{provider}'. Use Sqlite ou Postgres."),
-            };
+            if (database.Provider == DatabaseProvider.Postgres) options.UseNpgsql(database.ConnectionString);
+            else options.UseSqlite(database.ConnectionString);
         });
 
         // Cache: HybridCache (L1 em memória; L2 distribuído automático se houver IDistributedCache, ex.: Redis).
@@ -76,10 +72,14 @@ public static class DependencyInjection
         if (services.All(d => d.ServiceType != typeof(TimeProvider))) services.AddSingleton(TimeProvider.System);
     }
 
-    /// <summary>Cria o schema se ainda não existir (MVP; em produção, trocar por migrations).</summary>
+    /// <summary>
+    /// PostgreSQL: aplica as migrations (inclui PostGIS). SQLite (dev/testes): cria o schema direto do modelo.
+    /// </summary>
     public static async Task EnsurePulseDatabaseAsync(this IServiceProvider services, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<PulseDbContext>().Database.EnsureCreatedAsync(ct);
+        var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+        if (db.Database.IsNpgsql()) await db.Database.MigrateAsync(ct);
+        else await db.Database.EnsureCreatedAsync(ct);
     }
 }
