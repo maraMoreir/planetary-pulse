@@ -8,3 +8,8 @@ obj/
 .idea/
 *.user
 TestResults/
+
+# Segredos locais (Neon CLI e afins)
+.env
+.env.*
+!.env.example
