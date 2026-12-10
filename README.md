@@ -156,6 +156,10 @@ bibliotecas, texturas e fontes estão em `wwwroot/vendor`.
   umidade dos últimos 7 dias disponíveis (NASA POWER), com um mini gráfico de máxima diária e chuva.
 - **Camada de satélite:** o seletor "Noite / Satélite" troca a textura do globo pelo mosaico VIIRS (NOAA-20)
   True Color do dia anterior, em tiles da NASA GIBS que carregam conforme o zoom.
+- **Celular e tablet:** em telas de até 900 px de largura (ou celular deitado), o globo ocupa a tela toda e os
+  painéis viram gavetas que sobem de uma barra inferior com três abas: Filtros, Tempo e Detalhes. Tocar num evento
+  abre os detalhes sozinho; tocar no globo vazio fecha a gaveta. Em "+ Nova área", a gaveta encolhe para deixar
+  o globo livre para o toque que marca o centro.
 - **Tesseract: navegação temporal.** Um hipercubo 4D girando em tempo real (projeção 4D → 3D → 2D desenhada em
   canvas) é o controle da linha do tempo. Arraste o controle para escolher um momento, e o globo passa a mostrar
   os eventos ativos naquela data, dentro da janela escolhida (7, 30 ou 90 dias). O ▶ percorre todo o histórico,
