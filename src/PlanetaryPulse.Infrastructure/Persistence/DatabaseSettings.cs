@@ -13,14 +13,15 @@ public enum DatabaseProvider
 public sealed record DatabaseSettings(DatabaseProvider Provider, string ConnectionString)
 {
     /// <summary>
-    /// Lê <c>Database:Provider</c> e <c>ConnectionStrings:Pulse</c>. Aceita também <c>DATABASE_URL</c> no formato
+    /// Lê <c>Database:Provider</c> e <c>DATABASE_URL</c> (se houver) ou <c>ConnectionStrings:Pulse</c>. <c>DATABASE_URL</c> pode vir no formato
     /// URI (<c>postgresql://usuario:senha@host/banco?sslmode=require</c>), que é o que Neon, Render e afins fornecem.
     /// </summary>
     public static DatabaseSettings FromConfiguration(IConfiguration configuration)
     {
-        var raw = configuration.GetConnectionString("Pulse");
+        // DATABASE_URL vem do ambiente de hospedagem (Neon, Render…) e tem prioridade sobre o appsettings,
+        // que traz a connection string SQLite de desenvolvimento.
         var databaseUrl = configuration["DATABASE_URL"];
-        if (string.IsNullOrWhiteSpace(raw) && !string.IsNullOrWhiteSpace(databaseUrl)) raw = databaseUrl;
+        var raw = string.IsNullOrWhiteSpace(databaseUrl) ? configuration.GetConnectionString("Pulse") : databaseUrl;
 
         var providerSetting = configuration["Database:Provider"];
         var looksLikePostgresUri = raw is not null &&

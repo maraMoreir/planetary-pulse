@@ -35,9 +35,24 @@ public class DatabaseSettingsTests
     }
 
     [Fact]
-    public void Connection_string_explicita_tem_prioridade()
+    public void Database_url_tem_prioridade_sobre_a_connection_string_do_appsettings()
     {
-        var s = Resolve(("Database:Provider", "Postgres"), ("ConnectionStrings:Pulse", "Host=db;Database=x"), ("DATABASE_URL", "postgresql://a:b@c/d"));
+        // Cenário de produção: appsettings.json traz o SQLite de desenvolvimento e o ambiente define DATABASE_URL.
+        var s = Resolve(
+            ("Database:Provider", "Postgres"),
+            ("ConnectionStrings:Pulse", "Data Source=planetary-pulse.db"),
+            ("DATABASE_URL", "postgresql://a:b@c/d?sslmode=require"));
+
+        Assert.Equal(DatabaseProvider.Postgres, s.Provider);
+        var b = new NpgsqlConnectionStringBuilder(s.ConnectionString);
+        Assert.Equal("c", b.Host);
+        Assert.Equal("d", b.Database);
+    }
+
+    [Fact]
+    public void Sem_database_url_usa_a_connection_string()
+    {
+        var s = Resolve(("Database:Provider", "Postgres"), ("ConnectionStrings:Pulse", "Host=db;Database=x"));
         Assert.Equal("Host=db;Database=x", s.ConnectionString);
     }
 
