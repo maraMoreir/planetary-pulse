@@ -59,7 +59,7 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
     public async Task<SyncRun> SyncAsync()
     {
         await using var scope = Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<EventSyncService>().RunOnceAsync(CancellationToken.None);
+        return (await scope.ServiceProvider.GetRequiredService<EventSyncService>().RunOnceAsync(CancellationToken.None))!;
     }
 
     protected override void Dispose(bool disposing)

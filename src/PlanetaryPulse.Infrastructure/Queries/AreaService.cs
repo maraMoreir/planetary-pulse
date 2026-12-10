@@ -24,7 +24,7 @@ public sealed class AreaService(
         var area = MonitoredArea.Create(command.Name, command.Kind, command.Region, clock.GetUtcNow().UtcDateTime);
         ImpactMatchSummary summary;
 
-        using (await gate.AcquireAsync(ct))
+        await using (await gate.AcquireAsync(ct))
         {
             db.MonitoredAreas.Add(area);
             // Cruza a área nova com os eventos já abertos, sem esperar o próximo ciclo do worker.
@@ -40,7 +40,7 @@ public sealed class AreaService(
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
     {
         int removed;
-        using (await gate.AcquireAsync(ct))
+        await using (await gate.AcquireAsync(ct))
         {
             await db.AreaImpactMatches.Where(m => m.AreaId == id).ExecuteDeleteAsync(ct);
             removed = await db.MonitoredAreas.Where(a => a.Id == id).ExecuteDeleteAsync(ct);

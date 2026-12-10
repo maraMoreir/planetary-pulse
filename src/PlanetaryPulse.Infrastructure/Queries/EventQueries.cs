@@ -24,9 +24,23 @@ public sealed class EventQueries(PulseDbContext db, HybridCache cache)
         cache.GetOrCreateAsync(criteria.CacheKey, async token => await SearchUncachedAsync(criteria, token),
             EntryOptions, [CacheTags.Events], ct);
 
+    /// <summary>
+    /// Pré-filtro espacial. No PostgreSQL usa a coluna <c>location</c> (geography, índice GiST) com ST_DWithin;
+    /// no SQLite, a caixa envolvente sobre as colunas indexadas de latitude/longitude.
+    /// </summary>
+    private IQueryable<NaturalEvent> ApplyNear(IQueryable<NaturalEvent> query, GeoRadius near)
+    {
+        if (!db.Database.IsNpgsql()) return query.WhereLatestPositionIn(near.ToBoundingBox());
+
+        var (lat, lon, meters) = (near.Center.Latitude, near.Center.Longitude, near.RadiusKm * 1000);
+        var ids = db.Database.SqlQuery<string>(
+            $"""SELECT "Id" AS "Value" FROM natural_events WHERE ST_DWithin(location, ST_SetSRID(ST_MakePoint({lon}, {lat}), 4326)::geography, {meters})""");
+        return query.Where(e => ids.Contains(e.Id));
+    }
+
     private async Task<PagedResult<EventSummaryDto>> SearchUncachedAsync(EventSearchCriteria c, CancellationToken ct)
     {
-        var query = db.Events.AsNoTracking();
+        IQueryable<NaturalEvent> query = db.Events.AsNoTracking();
         if (c.Category is not null) query = query.Where(e => e.Category == c.Category);
         if (c.Status is not null) query = query.Where(e => e.Status == c.Status);
         // Janela de datas: eventos ativos (observados) em algum momento dentro dela.
@@ -44,9 +58,9 @@ public sealed class EventQueries(PulseDbContext db, HybridCache cache)
             return new PagedResult<EventSummaryDto>([.. rows.Select(r => r.ToDto(null))], c.Page, c.PageSize, total);
         }
 
-        // Proximidade: pré-filtro por caixa (índice em LatestLatitude/LatestLongitude) + Haversine exato em memória.
-        var candidates = await query
-            .WhereLatestPositionIn(near.ToBoundingBox())
+        // Proximidade: pré-filtro espacial no banco (PostGIS ST_DWithin + GiST, ou caixa indexada no SQLite)
+        // e distância exata por Haversine em memória.
+        var candidates = await ApplyNear(query, near)
             .Take(MaxProximityCandidates)
             .Select(SummaryRow.Projection)
             .ToListAsync(ct);
@@ -69,12 +83,12 @@ public sealed class EventQueries(PulseDbContext db, HybridCache cache)
     public ValueTask<IReadOnlyList<MapEventDto>> GetMapAsync(EventSearchCriteria c, CancellationToken ct) =>
         cache.GetOrCreateAsync("map:" + c.CacheKey, async token =>
         {
-            var query = db.Events.AsNoTracking();
+            IQueryable<NaturalEvent> query = db.Events.AsNoTracking();
             if (c.Category is not null) query = query.Where(e => e.Category == c.Category);
             if (c.Status is not null) query = query.Where(e => e.Status == c.Status);
             if (c.From is not null) query = query.Where(e => e.LastObservedAt >= c.From);
             if (c.To is not null) query = query.Where(e => e.FirstObservedAt <= c.To);
-            if (c.Near is { } near) query = query.WhereLatestPositionIn(near.ToBoundingBox());
+            if (c.Near is { } near) query = ApplyNear(query, near);
 
             var rows = await query
                 .OrderByDescending(e => e.LastObservedAt)

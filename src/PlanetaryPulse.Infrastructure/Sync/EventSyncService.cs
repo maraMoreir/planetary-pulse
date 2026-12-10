@@ -28,8 +28,16 @@ public sealed class EventSyncService(
     IOptions<SyncOptions> options,
     ILogger<EventSyncService> logger)
 {
-    public async Task<SyncRun> RunOnceAsync(CancellationToken ct)
+    /// <summary>Executa um ciclo; devolve null se outra réplica já estiver sincronizando.</summary>
+    public async Task<SyncRun?> RunOnceAsync(CancellationToken ct)
     {
+        await using var leadership = await gate.TryAcquireSyncLeadershipAsync(ct);
+        if (leadership is null)
+        {
+            logger.LogInformation("Outra instância já está sincronizando com a EONET; ciclo ignorado.");
+            return null;
+        }
+
         var stopwatch = Stopwatch.StartNew();
         var run = new SyncRun { StartedAt = Now(), Status = SyncRunStatus.Running };
 
@@ -57,7 +65,7 @@ public sealed class EventSyncService(
                 }
             }
 
-            using (await gate.AcquireAsync(ct))
+            await using (await gate.AcquireAsync(ct))
             {
                 await UpsertAsync(snapshots, run, ct);
             }
