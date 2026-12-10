@@ -21,6 +21,7 @@ public sealed class EventSyncService(
     PulseDbContext db,
     IEonetClient eonet,
     ImpactMatcher matcher,
+    AlertDispatcher alerts,
     HybridCache cache,
     PulseMetrics metrics,
     WriteGate gate,
@@ -100,6 +101,7 @@ public sealed class EventSyncService(
     {
         var now = Now();
         var areas = await db.MonitoredAreas.AsNoTracking().ToListAsync(ct);
+        var pendingAlerts = new List<ImpactAlert>();
 
         foreach (var batch in snapshots.Values.Chunk(200))
         {
@@ -161,7 +163,11 @@ public sealed class EventSyncService(
 
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+            pendingAlerts.AddRange(matcher.TakeNewMatches());
         }
+
+        // Alertas só depois de persistir, para nunca avisar sobre algo que não foi gravado.
+        await alerts.DispatchAsync(pendingAlerts, ct);
     }
 
     private DateTime Now() => clock.GetUtcNow().UtcDateTime;

@@ -17,6 +17,7 @@ public sealed class PulseMetrics
     private readonly Counter<long> _syncRuns;
     private readonly Counter<long> _eventsRejected;
     private readonly Histogram<double> _syncDuration;
+    private readonly Counter<long> _alertsSent;
 
     public PulseMetrics(IMeterFactory meterFactory)
     {
@@ -25,6 +26,7 @@ public sealed class PulseMetrics
         _impactsMatched = meter.CreateCounter<long>("area_impacts_matched", description: "Novas correspondências evento × área monitorada.");
         _syncRuns = meter.CreateCounter<long>("eonet_sync_runs", description: "Ciclos de sincronização por resultado.");
         _eventsRejected = meter.CreateCounter<long>("eonet_events_rejected", description: "Eventos descartados na normalização.");
+        _alertsSent = meter.CreateCounter<long>("impact_alerts_sent", description: "Alertas de impacto enviados por webhook.");
         _syncDuration = meter.CreateHistogram<double>("eonet_sync_duration", unit: "s", description: "Duração do ciclo de sincronização.");
     }
 
@@ -35,6 +37,9 @@ public sealed class PulseMetrics
         _impactsMatched.Add(1, new KeyValuePair<string, object?>("severity", severity.ToString().ToLowerInvariant()));
 
     public void EventRejected() => _eventsRejected.Add(1);
+
+    public void AlertSent(bool success) =>
+        _alertsSent.Add(1, new KeyValuePair<string, object?>("outcome", success ? "success" : "failure"));
 
     public void SyncCompleted(bool success, TimeSpan duration)
     {

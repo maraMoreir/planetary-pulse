@@ -205,6 +205,56 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sync_envia_alerta_por_webhook_para_impacto_novo()
+    {
+        await _http.PostAsJsonAsync("/api/v1/monitored-areas",
+            new { name = "Plataforma no Golfo", kind = "facility", latitude = 23.0, longitude = -91.0, radiusKm = 200 });
+        Assert.Empty(_factory.Webhook.Requests); // cadastrar não alerta
+
+        await _factory.SyncAsync();
+
+        var (url, body) = Assert.Single(_factory.Webhook.Requests);
+        Assert.Equal("https://hooks.test/pulse", url.ToString());
+        var json = JsonDocument.Parse(body).RootElement;
+        Assert.Equal("area.impact", json.GetProperty("type").GetString());
+        Assert.Equal("critical", json.GetProperty("severity").GetString());
+        Assert.Equal("EONET_25063", json.GetProperty("event").GetProperty("id").GetString());
+        Assert.Contains("Plataforma no Golfo", json.GetProperty("text").GetString());
+
+        await _factory.SyncAsync(); // nada novo → nenhum alerta extra
+        Assert.Single(_factory.Webhook.Requests);
+    }
+
+    [Fact]
+    public async Task Editar_area_reavalia_impactos()
+    {
+        await _factory.SyncAsync();
+        var create = await _http.PostAsJsonAsync("/api/v1/monitored-areas",
+            new { name = "Porto Alegre", kind = "city", latitude = -30.03, longitude = -51.23, radiusKm = 50 });
+        var area = (await create.Content.ReadFromJsonAsync<MonitoredAreaDto>(Json))!;
+        Assert.Equal(1, area.ActiveImpacts);
+
+        // Move a área para longe da inundação: o impacto deve ser resolvido.
+        var moved = await _http.PutAsJsonAsync($"/api/v1/monitored-areas/{area.Id}",
+            new { name = "Porto Alegre (zona norte)", kind = "city", latitude = -20.0, longitude = -51.23, radiusKm = 50 });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var updated = (await moved.Content.ReadFromJsonAsync<MonitoredAreaDto>(Json))!;
+        Assert.Equal("Porto Alegre (zona norte)", updated.Name);
+        Assert.Equal(0, updated.ActiveImpacts);
+        Assert.Empty((await Get<AreaImpactsDto>($"/api/v1/monitored-areas/{area.Id}/impacts"))!.Impacts);
+
+        // Volta: o impacto é reativado.
+        var back = await _http.PutAsJsonAsync($"/api/v1/monitored-areas/{area.Id}",
+            new { name = "Porto Alegre", kind = "city", latitude = -30.03, longitude = -51.23, radiusKm = 50 });
+        Assert.Equal(1, (await back.Content.ReadFromJsonAsync<MonitoredAreaDto>(Json))!.ActiveImpacts);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.PutAsJsonAsync($"/api/v1/monitored-areas/{Guid.NewGuid()}",
+            new { name = "x", kind = "city", latitude = 0, longitude = 0, radiusKm = 10 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsJsonAsync($"/api/v1/monitored-areas/{area.Id}",
+            new { name = "", latitude = 0, longitude = 0, radiusKm = 10 })).StatusCode);
+    }
+
+    [Fact]
     public async Task Cadastro_de_area_invalida_retorna_400()
     {
         var response = await _http.PostAsJsonAsync("/api/v1/monitored-areas",

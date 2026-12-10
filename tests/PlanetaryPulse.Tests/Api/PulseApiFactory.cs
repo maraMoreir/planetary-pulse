@@ -9,6 +9,18 @@ using PlanetaryPulse.Infrastructure.Sync;
 
 namespace PlanetaryPulse.Tests.Api;
 
+/// <summary>Captura os POSTs feitos aos webhooks de alerta.</summary>
+public sealed class CapturingHandler : HttpMessageHandler
+{
+    public List<(Uri Url, string Body)> Requests { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Requests.Add((request.RequestUri!, await request.Content!.ReadAsStringAsync(ct)));
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+    }
+}
+
 /// <summary>EONET falsa, controlada pelo teste.</summary>
 public sealed class FakeEonetClient : IEonetClient
 {
@@ -34,6 +46,7 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
     private static readonly string? PostgresBase = Environment.GetEnvironmentVariable("PULSE_TEST_POSTGRES");
 
     public FakeEonetClient Eonet { get; } = new();
+    public CapturingHandler Webhook { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -49,10 +62,14 @@ public sealed class PulseApiFactory : WebApplicationFactory<Program>
         }
 
         builder.UseSetting("Sync:Enabled", "false");
+        builder.UseSetting("Alerts:WebhookUrls:0", "https://hooks.test/pulse");
+        builder.UseSetting("Alerts:MinimumSeverity", "Moderate");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IEonetClient>();
             services.AddSingleton<IEonetClient>(Eonet);
+            services.AddHttpClient(PlanetaryPulse.Infrastructure.Impacts.AlertDispatcher.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => Webhook);
         });
     }
 
