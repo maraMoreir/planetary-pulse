@@ -16,7 +16,7 @@ partial class PulseDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210013231_InitialCreate";
+    public override string LastMigrationId => "20261210013547_AreaUpdatedAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -54,6 +54,9 @@ partial class PulseDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<double>("RadiusKm")
                     .HasColumnType("double precision");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
 

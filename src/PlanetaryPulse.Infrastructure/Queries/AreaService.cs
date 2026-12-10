@@ -11,6 +11,8 @@ namespace PlanetaryPulse.Infrastructure.Queries;
 
 public sealed record CreateAreaCommand(string Name, AreaKind Kind, GeoRadius Region);
 
+public sealed record UpdateAreaCommand(Guid Id, string Name, AreaKind Kind, GeoRadius Region);
+
 /// <summary>Cadastro e consulta de áreas monitoradas e de seus impactos.</summary>
 public sealed class AreaService(
     PulseDbContext db,
@@ -32,8 +34,28 @@ public sealed class AreaService(
             await db.SaveChangesAsync(ct);
         }
 
+        matcher.TakeNewMatches(); // quem cadastra está vendo os impactos na tela; alertas ficam para o sync
         await cache.RemoveByTagAsync([CacheTags.Areas, CacheTags.Impacts], ct);
         return ToDto(area, summary.Matched);
+    }
+
+    /// <summary>Atualiza a área e, se a região mudou, reavalia os impactos. Null se a área não existir.</summary>
+    public async Task<MonitoredAreaDto?> UpdateAsync(UpdateAreaCommand command, CancellationToken ct)
+    {
+        await using (await gate.AcquireAsync(ct))
+        {
+            var area = await db.MonitoredAreas.FirstOrDefaultAsync(a => a.Id == command.Id, ct);
+            if (area is null) return null;
+
+            if (area.Update(command.Name, command.Kind, command.Region, clock.GetUtcNow().UtcDateTime))
+                await matcher.EvaluateAreaAsync(area, ct);
+            await db.SaveChangesAsync(ct);
+            matcher.TakeNewMatches();
+
+            await cache.RemoveByTagAsync([CacheTags.Areas, CacheTags.Impacts], ct);
+            var active = await db.AreaImpactMatches.CountAsync(m => m.AreaId == area.Id && m.IsActive, ct);
+            return ToDto(area, active);
+        }
     }
 
     /// <summary>Remove a área e, em cascata, as correspondências dela. Devolve false se não existir.</summary>

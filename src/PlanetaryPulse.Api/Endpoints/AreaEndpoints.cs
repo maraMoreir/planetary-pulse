@@ -27,6 +27,20 @@ public static class AreaEndpoints
             .Produces<MonitoredAreaDto>(StatusCodes.Status201Created)
             .ProducesValidationProblem();
 
+        group.MapPut("/{id:guid}", async (Guid id, CreateMonitoredAreaRequest request, AreaService areas, CancellationToken ct) =>
+                Validate(request) switch
+                {
+                    CreateAreaCommand c => await areas.UpdateAsync(new UpdateAreaCommand(id, c.Name, c.Kind, c.Region), ct) is { } updated
+                        ? Results.Ok(updated)
+                        : Results.NotFound(),
+                    ValidationErrors errors => Results.ValidationProblem(errors.ToDictionary()),
+                })
+            .WithName("UpdateMonitoredArea")
+            .WithSummary("Edita nome, tipo, centro ou raio da área e reavalia os impactos")
+            .Produces<MonitoredAreaDto>()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
+
         group.MapGet("/", async (AreaService areas, CancellationToken ct) => Results.Ok(await areas.ListAsync(ct)))
             .WithName("ListMonitoredAreas")
             .WithSummary("Lista as áreas monitoradas com a contagem de impactos ativos")

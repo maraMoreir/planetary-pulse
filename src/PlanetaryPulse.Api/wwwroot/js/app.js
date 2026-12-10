@@ -384,8 +384,8 @@ function renderAreasView() {
 function renderNewAreaView() {
   const d = state.draft;
   detail.innerHTML = `
-    <div class="detail-head"><button class="back" id="back">← Voltar</button><span class="tick muted">nova área</span></div>
-    <h2>Cadastrar área monitorada</h2>
+    <div class="detail-head"><button class="back" id="back">← Voltar</button><span class="tick muted">${d.id ? "edição" : "nova área"}</span></div>
+    <h2>${d.id ? "Editar área monitorada" : "Cadastrar área monitorada"}</h2>
     <p class="pick-hint">${d.lat == null ? "Clique no globo para definir o centro da área." : "Centro definido. Clique de novo no globo para ajustar."}</p>
     <form class="area-form" id="area-form" autocomplete="off">
       <label>Nome<input name="name" required maxlength="200" placeholder="Ex.: Reserva do Xingu" value="${esc(d.name)}"></label>
@@ -396,10 +396,10 @@ function renderNewAreaView() {
         <input type="range" name="radiusKm" min="10" max="2000" step="10" value="${d.radiusKm}">
       </label>
       <label>Centro<span class="coords">${d.lat == null ? "—" : fmtCoord(d.lat, d.lon)}</span></label>
-      <button class="primary" type="submit" ${d.lat == null ? "disabled" : ""}>Cadastrar e cruzar com eventos</button>
+      <button class="primary" type="submit" ${d.lat == null ? "disabled" : ""}>${d.id ? "Salvar e reavaliar impactos" : "Cadastrar e cruzar com eventos"}</button>
     </form>`;
 
-  $("#back").addEventListener("click", () => show({ name: "areas" }));
+  $("#back").addEventListener("click", () => (d.id ? openArea(d.id) : show({ name: "areas" })));
   const form = $("#area-form");
   form.name.addEventListener("input", e => (d.name = e.target.value));
   form.kind.addEventListener("change", e => (d.kind = e.target.value));
@@ -413,8 +413,9 @@ function renderNewAreaView() {
     const button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      const area = await api.createArea({ name: d.name, kind: d.kind, latitude: d.lat, longitude: d.lon, radiusKm: d.radiusKm });
-      toast(`Área "${area.name}" cadastrada · ${area.activeImpacts} impacto(s) encontrado(s)`);
+      const body = { name: d.name, kind: d.kind, latitude: d.lat, longitude: d.lon, radiusKm: d.radiusKm };
+      const area = d.id ? await api.updateArea(d.id, body) : await api.createArea(body);
+      toast(`Área "${area.name}" ${d.id ? "atualizada" : "cadastrada"} · ${area.activeImpacts} impacto(s) ativo(s)`);
       await loadAreas();
       openArea(area.id);
     } catch (err) {
@@ -454,7 +455,7 @@ function renderAreaView() {
       <dt>Raio</dt><dd>${fmtInt(area.radiusKm)} km <span class="muted">(alerta até ${fmtInt(area.radiusKm * 1.5)} km)</span></dd>
       <dt>Impactos</dt><dd>${impacts.length ? Object.entries(bySeverity).map(([s, n]) => `<span class="badge ${s}">${n} ${SEVERITY_LABEL[s]}</span>`).join(" ") : "nenhum no momento"}</dd>
     </dl>
-    <button class="back danger" id="delete-area">Remover área</button>
+    <div class="row-actions"><button class="back" id="edit-area">Editar área</button><button class="back danger" id="delete-area">Remover área</button></div>
     <div class="panel-title"><span>Eventos afetando a área</span><span class="tick">${String(impacts.length).padStart(2, "0")}</span></div>
     ${impacts.length ? `<ul class="list">${impacts.map(i => `
       <li data-event="${esc(i.event.id)}">
@@ -464,6 +465,11 @@ function renderAreaView() {
       </li>`).join("")}</ul>` : `<div class="empty-state">Nenhum evento ativo dentro do raio ou da faixa de alerta desta área.</div>`}`;
 
   $("#back").addEventListener("click", () => show({ name: "areas" }));
+  $("#edit-area").addEventListener("click", () => {
+    state.draft = { id: area.id, name: area.name, kind: area.kind, radiusKm: area.radiusKm, lat: area.center.latitude, lon: area.center.longitude };
+    show({ name: "new-area" });
+    document.body.classList.add("picking");
+  });
   $("#delete-area").addEventListener("click", async e => {
     const btn = e.currentTarget;
     if (btn.dataset.confirm !== "1") {

@@ -56,6 +56,12 @@ public static class DependencyInjection
                 o.Retry.MaxRetryAttempts = 3;
             });
 
+        // Alertas por webhook (Alerts:WebhookUrls). Cliente com retry/timeout padrão.
+        services.AddOptions<AlertOptions>().Bind(configuration.GetSection(AlertOptions.Section));
+        services.AddHttpClient(AlertDispatcher.HttpClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+            .AddStandardResilienceHandler();
+        services.AddSingleton<AlertDispatcher>();
+
         services.AddSingleton<PulseMetrics>();
         services.AddSingleton<WriteGate>();
         services.AddScoped<ImpactMatcher>();
