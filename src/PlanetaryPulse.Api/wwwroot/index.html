@@ -56,7 +56,14 @@
       <button data-value="0" class="active">Tudo</button>
     </div>
 
-    <div class="panel-title"><span>Categorias</span><span class="tick">04</span></div>
+    <div class="panel-title"><span>Camada do globo</span><span class="tick">04</span></div>
+    <div class="segmented" id="layer-filter" role="radiogroup">
+      <button data-value="night" class="active">Noite</button>
+      <button data-value="satellite" title="Imagem de satélite do dia anterior (NASA GIBS · VIIRS)">Satélite</button>
+    </div>
+    <p class="layer-credit" id="layer-credit" hidden>Imagem VIIRS de <span id="layer-date"></span> · NASA GIBS</p>
+
+    <div class="panel-title"><span>Categorias</span><span class="tick">05</span></div>
     <ul class="categories" id="categories"></ul>
   </aside>
 
@@ -65,7 +72,7 @@
   <section class="tesseract-dock" aria-label="Navegação temporal">
     <canvas id="tesseract" width="200" height="200"></canvas>
     <div class="time-nav">
-      <div class="panel-title"><span>Tesseract · navegação temporal</span><span class="tick">05</span></div>
+      <div class="panel-title"><span>Tesseract · navegação temporal</span><span class="tick">06</span></div>
       <div class="time-readout"><span id="time-mode">AGORA</span><strong id="time-date">—</strong></div>
       <input type="range" id="time-slider" min="0" max="1000" value="1000" aria-label="Momento no tempo">
       <div class="time-controls">

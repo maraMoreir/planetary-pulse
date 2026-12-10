@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using PlanetaryPulse.Infrastructure.Climate;
 using PlanetaryPulse.Infrastructure.Eonet;
 using PlanetaryPulse.Infrastructure.Impacts;
 using PlanetaryPulse.Infrastructure.Observability;
@@ -55,6 +56,22 @@ public static class DependencyInjection
                 o.CircuitBreaker.SamplingDuration = eonet.AttemptTimeout * 2;
                 o.Retry.MaxRetryAttempts = 3;
             });
+
+        // Contexto climático (NASA POWER), com o mesmo pipeline de resiliência.
+        services.AddOptions<PowerOptions>().Bind(configuration.GetSection(PowerOptions.Section)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddHttpClient<IPowerClient, PowerClient>((sp, http) =>
+            {
+                http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<PowerOptions>>().Value.BaseUrl.TrimEnd('/') + "/");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetaryPulse/1.0");
+                http.Timeout = Timeout.InfiniteTimeSpan;
+            })
+            .AddStandardResilienceHandler(o =>
+            {
+                o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(20);
+                o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
+                o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(60);
+            });
+        services.AddScoped<ClimateService>();
 
         // Alertas por webhook (Alerts:WebhookUrls). Cliente com retry/timeout padrão.
         services.AddOptions<AlertOptions>().Bind(configuration.GetSection(AlertOptions.Section));
