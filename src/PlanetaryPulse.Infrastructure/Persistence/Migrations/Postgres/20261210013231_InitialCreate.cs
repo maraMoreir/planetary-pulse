@@ -4,7 +4,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace PlanetaryPulse.Infrastructure.Persistence.Migrations;
+namespace PlanetaryPulse.Infrastructure.Persistence.Migrations.Postgres;
 
 /// <inheritdoc />
 public partial class _20261210013231_InitialCreate : Migration

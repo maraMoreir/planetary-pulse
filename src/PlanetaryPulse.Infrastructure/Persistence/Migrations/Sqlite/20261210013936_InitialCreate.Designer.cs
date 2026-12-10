@@ -4,54 +4,52 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using PlanetaryPulse.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace PlanetaryPulse.Infrastructure.Persistence.Migrations;
+namespace PlanetaryPulse.Infrastructure.Persistence.Migrations.Sqlite;
 
-[DbContext(typeof(PulseDbContext))]
-[Migration("20261210013231_InitialCreate")]
-partial class _20261210013231_InitialCreate
+[DbContext(typeof(SqlitePulseDbContext))]
+[Migration("20261210013936_InitialCreate")]
+partial class _20261210013936_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
-            .HasAnnotation("Relational:MaxIdentifierLength", 63);
-
-        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("PlanetaryPulse.Domain.Areas.MonitoredArea", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<double>("CenterLatitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<double>("CenterLongitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Kind")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<double>("RadiusKm")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -62,29 +60,27 @@ partial class _20261210013231_InitialCreate
 
         modelBuilder.Entity("PlanetaryPulse.Domain.Events.EventGeometry", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("EventId")
                     .IsRequired()
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("MagnitudeUnit")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<double?>("MagnitudeValue")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<DateTime>("ObservedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Shape")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -96,28 +92,26 @@ partial class _20261210013231_InitialCreate
 
         modelBuilder.Entity("PlanetaryPulse.Domain.Events.EventUpdate", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(1000)
-                    .HasColumnType("character varying(1000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EventId")
                     .IsRequired()
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Kind")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("RecordedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -130,79 +124,79 @@ partial class _20261210013231_InitialCreate
             {
                 b.Property<string>("Id")
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Category")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("category_code");
 
                 b.Property<DateTime?>("ClosedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Description")
-                    .HasColumnType("text");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("FirstObservedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("LastObservedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<double>("LatestLatitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<double>("LatestLongitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<string>("LatestMagnitudeUnit")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<double?>("LatestMagnitudeValue")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<string>("Link")
                     .HasMaxLength(1000)
-                    .HasColumnType("character varying(1000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<double>("MaxLatitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<double>("MaxLongitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<double>("MinLatitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<double>("MinLongitude")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<string>("SourceCategoryId")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Sources")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -219,35 +213,35 @@ partial class _20261210013231_InitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AreaId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<double>("DistanceKm")
-                    .HasColumnType("double precision");
+                    .HasColumnType("REAL");
 
                 b.Property<string>("EventId")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("FirstMatchedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("IsActive")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("LastEvaluatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("ResolvedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Severity")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -263,47 +257,45 @@ partial class _20261210013231_InitialCreate
 
         modelBuilder.Entity("PlanetaryPulse.Infrastructure.Sync.SyncRun", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Created")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Error")
                     .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Fetched")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("FinishedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("ImpactsMatched")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("ImpactsResolved")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Rejected")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("StartedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Unchanged")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Updated")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 

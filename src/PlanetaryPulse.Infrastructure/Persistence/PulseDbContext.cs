@@ -7,8 +7,13 @@ using PlanetaryPulse.Infrastructure.Sync;
 
 namespace PlanetaryPulse.Infrastructure.Persistence;
 
-public sealed class PulseDbContext(DbContextOptions<PulseDbContext> options) : DbContext(options)
+public class PulseDbContext : DbContext
 {
+    public PulseDbContext(DbContextOptions<PulseDbContext> options) : base(options) { }
+
+    /// <summary>Para os contextos específicos de provedor (cada um com o seu conjunto de migrations).</summary>
+    protected PulseDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<NaturalEvent> Events => Set<NaturalEvent>();
     public DbSet<EventGeometry> EventGeometries => Set<EventGeometry>();
     public DbSet<EventUpdate> EventUpdates => Set<EventUpdate>();
