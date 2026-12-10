@@ -3,19 +3,24 @@ using PlanetaryPulse.Domain;
 
 namespace PlanetaryPulse.Api;
 
-/// <summary>Regra de domínio violada que escapou da validação de entrada → 400 com ProblemDetails.</summary>
-internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
+internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetailsService) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
-        if (exception is not DomainException domain) return false;
+        if (exception is not DomainException domainException)
+            return false;
 
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
             Exception = exception,
-            ProblemDetails = { Title = "Regra de domínio violada", Detail = domain.Message, Status = StatusCodes.Status400BadRequest },
+            ProblemDetails =
+            {
+                Title = "Regra de domínio violada",
+                Detail = domainException.Message,
+                Status = StatusCodes.Status400BadRequest,
+            },
         });
     }
 }

@@ -13,11 +13,10 @@ public class DatabaseMigrationTests
     public async Task Banco_sqlite_antigo_sem_historico_e_recriado_com_migrations()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pulse-legacy-{Guid.NewGuid():N}.db");
-        var cs = $"Data Source={path};Pooling=False";
+        var connectionString = $"Data Source={path};Pooling=False";
         try
         {
-            // Simula um banco criado pela versão anterior (EnsureCreated, sem __EFMigrationsHistory).
-            await using (var legacy = new SqlitePulseDbContext(new DbContextOptionsBuilder<SqlitePulseDbContext>().UseSqlite(cs).Options))
+            await using (var legacy = new SqlitePulseDbContext(new DbContextOptionsBuilder<SqlitePulseDbContext>().UseSqlite(connectionString).Options))
             {
                 await legacy.Database.EnsureCreatedAsync();
             }
@@ -27,7 +26,7 @@ public class DatabaseMigrationTests
                 .AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(NullLoggerFactory.Instance)
                 .AddPlanetaryPulseInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["ConnectionStrings:Pulse"] = cs,
+                    ["ConnectionStrings:Pulse"] = connectionString,
                     ["Sync:Enabled"] = "false",
                 }).Build())
                 .BuildServiceProvider();
@@ -35,10 +34,10 @@ public class DatabaseMigrationTests
             await services.EnsurePulseDatabaseAsync();
 
             await using var scope = services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
-            Assert.IsType<SqlitePulseDbContext>(db);
-            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-            Assert.Equal(0, await db.MonitoredAreas.CountAsync());
+            var dbContext = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+            Assert.IsType<SqlitePulseDbContext>(dbContext);
+            Assert.Empty(await dbContext.Database.GetPendingMigrationsAsync());
+            Assert.Equal(0, await dbContext.MonitoredAreas.CountAsync());
         }
         finally
         {

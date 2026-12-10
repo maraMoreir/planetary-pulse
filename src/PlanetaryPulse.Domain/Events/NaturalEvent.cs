@@ -3,9 +3,9 @@ using PlanetaryPulse.Domain.Geo;
 namespace PlanetaryPulse.Domain.Events;
 
 /// <summary>
-/// Evento natural (agregado). O id é o mesmo da EONET (ex.: "EONET_6123").
-/// Mantém colunas desnormalizadas da geometria mais recente (ponto representativo e caixa)
-/// para que filtros por proximidade usem índices comuns antes do Haversine.
+/// Agregado de evento natural, identificado pelo mesmo id da EONET (ex.: "EONET_6123").
+/// Guarda a posição e a caixa da geometria mais recente em colunas próprias
+/// para que os filtros por proximidade usem índices antes do cálculo de Haversine.
 /// </summary>
 public sealed class NaturalEvent
 {
@@ -42,7 +42,7 @@ public sealed class NaturalEvent
 
     public GeoCoordinate LatestPosition => new(LatestLatitude, LatestLongitude);
 
-    public EventGeometry LatestGeometry => _geometries.MaxBy(g => g.ObservedAt)
+    public EventGeometry LatestGeometry => _geometries.MaxBy(geometry => geometry.ObservedAt)
         ?? throw new DomainException($"Evento {Id} sem geometria.");
 
     private NaturalEvent() { }
@@ -50,20 +50,23 @@ public sealed class NaturalEvent
     public static NaturalEvent Create(EventSnapshot snapshot, DateTime now)
     {
         Validate(snapshot);
-        var e = new NaturalEvent { Id = snapshot.Id, CreatedAt = now };
-        e.ApplyDetails(snapshot);
-        foreach (var g in snapshot.Geometries) e._geometries.Add(new EventGeometry(e.Id, g));
-        e.Status = snapshot.ClosedAt is null ? EventStatus.Open : EventStatus.Closed;
-        e.ClosedAt = snapshot.ClosedAt;
-        e.RefreshDerived();
-        e.UpdatedAt = now;
-        e.Record(now, EventUpdateKind.Created, $"Evento registrado com {snapshot.Geometries.Count} geometria(s).");
-        if (e.Status == EventStatus.Closed)
-            e.Record(now, EventUpdateKind.Closed, $"Evento já encerrado em {snapshot.ClosedAt:O}.");
-        return e;
+        var naturalEvent = new NaturalEvent { Id = snapshot.Id, CreatedAt = now };
+        naturalEvent.ApplyDetails(snapshot);
+        foreach (var geometry in snapshot.Geometries)
+            naturalEvent._geometries.Add(new EventGeometry(naturalEvent.Id, geometry));
+
+        naturalEvent.Status = snapshot.ClosedAt is null ? EventStatus.Open : EventStatus.Closed;
+        naturalEvent.ClosedAt = snapshot.ClosedAt;
+        naturalEvent.RefreshLatestGeometryColumns();
+        naturalEvent.UpdatedAt = now;
+        naturalEvent.Record(now, EventUpdateKind.Created, $"Evento registrado com {snapshot.Geometries.Count} geometria(s).");
+        if (naturalEvent.Status == EventStatus.Closed)
+            naturalEvent.Record(now, EventUpdateKind.Closed, $"Evento já encerrado em {snapshot.ClosedAt:O}.");
+
+        return naturalEvent;
     }
 
-    /// <summary>Aplica um novo snapshot da fonte e devolve o que mudou (também registrado no histórico).</summary>
+    /// <summary>Aplica um novo snapshot da fonte e devolve o que mudou, registrando cada mudança no histórico.</summary>
     public EventChanges Apply(EventSnapshot snapshot, DateTime now)
     {
         Validate(snapshot);
@@ -71,41 +74,25 @@ public sealed class NaturalEvent
 
         var changes = EventChanges.None;
 
-        if (snapshot.Title.Trim() != Title || NormalizeText(snapshot.Description) != Description || snapshot.Category != Category ||
-            snapshot.Link != Link || !snapshot.Sources.SequenceEqual(Sources))
+        if (HasDifferentDetails(snapshot))
         {
             ApplyDetails(snapshot);
             changes |= EventChanges.DetailsChanged;
             Record(now, EventUpdateKind.DetailsChanged, "Título, descrição, categoria ou fontes atualizados.");
         }
 
-        var previousMagnitude = (LatestMagnitudeValue, LatestMagnitudeUnit);
-        foreach (var g in snapshot.Geometries)
+        var previousMagnitude = (Value: LatestMagnitudeValue, Unit: LatestMagnitudeUnit);
+        if (MergeGeometries(snapshot.Geometries, now))
         {
-            var observedAt = DateTime.SpecifyKind(g.ObservedAt, DateTimeKind.Utc);
-            var existing = _geometries.FirstOrDefault(x => x.ObservedAt == observedAt);
-            if (existing is null)
-            {
-                _geometries.Add(new EventGeometry(Id, g));
-                changes |= EventChanges.GeometryChanged;
-                Record(now, EventUpdateKind.GeometryAdded, $"Nova geometria ({g.Shape.Kind}) observada em {observedAt:O}.");
-            }
-            else if (!existing.SameAs(g))
-            {
-                existing.ReplaceWith(g);
-                changes |= EventChanges.GeometryChanged;
-                Record(now, EventUpdateKind.GeometryChanged, $"Geometria de {observedAt:O} revisada pela fonte.");
-            }
-        }
+            changes |= EventChanges.GeometryChanged;
+            RefreshLatestGeometryColumns();
 
-        if ((changes & EventChanges.GeometryChanged) != 0)
-        {
-            RefreshDerived();
             if ((LatestMagnitudeValue, LatestMagnitudeUnit) != previousMagnitude)
             {
                 changes |= EventChanges.MagnitudeChanged;
-                Record(now, EventUpdateKind.MagnitudeChanged,
-                    $"Magnitude: {Format(previousMagnitude.LatestMagnitudeValue, previousMagnitude.LatestMagnitudeUnit)} → {Format(LatestMagnitudeValue, LatestMagnitudeUnit)}.");
+                var previousText = FormatMagnitude(previousMagnitude.Value, previousMagnitude.Unit);
+                var currentText = FormatMagnitude(LatestMagnitudeValue, LatestMagnitudeUnit);
+                Record(now, EventUpdateKind.MagnitudeChanged, $"Magnitude: {previousText} → {currentText}.");
             }
         }
 
@@ -124,37 +111,71 @@ public sealed class NaturalEvent
             Record(now, EventUpdateKind.Reopened, "Evento reaberto pela fonte.");
         }
 
-        if (changes != EventChanges.None) UpdatedAt = now;
+        if (changes != EventChanges.None)
+            UpdatedAt = now;
         return changes;
     }
 
-    private void ApplyDetails(EventSnapshot s)
+    private bool HasDifferentDetails(EventSnapshot snapshot) =>
+        snapshot.Title.Trim() != Title ||
+        NormalizeText(snapshot.Description) != Description ||
+        snapshot.Category != Category ||
+        snapshot.Link != Link ||
+        !snapshot.Sources.SequenceEqual(Sources);
+
+    private bool MergeGeometries(IReadOnlyList<GeometrySnapshot> incomingGeometries, DateTime now)
     {
-        Title = s.Title.Trim();
-        Description = NormalizeText(s.Description);
-        Link = s.Link;
-        Category = s.Category;
-        SourceCategoryId = s.SourceCategoryId;
-        Sources = s.Sources.ToArray();
+        var anyChange = false;
+        foreach (var incoming in incomingGeometries)
+        {
+            var observedAt = DateTime.SpecifyKind(incoming.ObservedAt, DateTimeKind.Utc);
+            var existing = _geometries.FirstOrDefault(geometry => geometry.ObservedAt == observedAt);
+
+            if (existing is null)
+            {
+                _geometries.Add(new EventGeometry(Id, incoming));
+                Record(now, EventUpdateKind.GeometryAdded, $"Nova geometria ({incoming.Shape.Kind}) observada em {observedAt:O}.");
+                anyChange = true;
+            }
+            else if (!existing.SameAs(incoming))
+            {
+                existing.ReplaceWith(incoming);
+                Record(now, EventUpdateKind.GeometryChanged, $"Geometria de {observedAt:O} revisada pela fonte.");
+                anyChange = true;
+            }
+        }
+
+        return anyChange;
     }
 
-    private void RefreshDerived()
+    private void ApplyDetails(EventSnapshot snapshot)
     {
-        var ordered = _geometries.OrderBy(g => g.ObservedAt).ToList();
+        Title = snapshot.Title.Trim();
+        Description = NormalizeText(snapshot.Description);
+        Link = snapshot.Link;
+        Category = snapshot.Category;
+        SourceCategoryId = snapshot.SourceCategoryId;
+        Sources = snapshot.Sources.ToArray();
+    }
+
+    private void RefreshLatestGeometryColumns()
+    {
+        var ordered = _geometries.OrderBy(geometry => geometry.ObservedAt).ToList();
         var latest = ordered[^1];
         FirstObservedAt = ordered[0].ObservedAt;
         LastObservedAt = latest.ObservedAt;
+
         var position = latest.Shape.Representative;
         LatestLatitude = position.Latitude;
         LatestLongitude = position.Longitude;
         LatestMagnitudeValue = latest.MagnitudeValue;
         LatestMagnitudeUnit = latest.MagnitudeUnit;
 
-        var box = latest.Shape.BoundingBox;
-        MinLatitude = box.MinLatitude;
-        MinLongitude = box.MinLongitude;
-        MaxLatitude = box.MaxLatitude;
-        MaxLongitude = box.MaxLongitude;
+        var boundingBox = latest.Shape.BoundingBox;
+        MinLatitude = boundingBox.MinLatitude;
+        MinLongitude = boundingBox.MinLongitude;
+        MaxLatitude = boundingBox.MaxLatitude;
+        MaxLongitude = boundingBox.MaxLongitude;
     }
 
     private void Record(DateTime now, EventUpdateKind kind, string description) =>
@@ -162,12 +183,15 @@ public sealed class NaturalEvent
 
     private static string? NormalizeText(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private static string Format(double? value, string? unit) => value is null ? "n/d" : $"{value} {unit}".Trim();
+    private static string FormatMagnitude(double? value, string? unit) => value is null ? "n/d" : $"{value} {unit}".Trim();
 
-    private static void Validate(EventSnapshot s)
+    private static void Validate(EventSnapshot snapshot)
     {
-        if (string.IsNullOrWhiteSpace(s.Id)) throw new DomainException("Evento sem id.");
-        if (string.IsNullOrWhiteSpace(s.Title)) throw new DomainException($"Evento {s.Id} sem título.");
-        if (s.Geometries.Count == 0) throw new DomainException($"Evento {s.Id} sem geometria.");
+        if (string.IsNullOrWhiteSpace(snapshot.Id))
+            throw new DomainException("Evento sem id.");
+        if (string.IsNullOrWhiteSpace(snapshot.Title))
+            throw new DomainException($"Evento {snapshot.Id} sem título.");
+        if (snapshot.Geometries.Count == 0)
+            throw new DomainException($"Evento {snapshot.Id} sem geometria.");
     }
 }

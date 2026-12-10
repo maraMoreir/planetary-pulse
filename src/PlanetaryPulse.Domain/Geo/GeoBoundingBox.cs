@@ -26,28 +26,32 @@ public readonly record struct GeoBoundingBox
 
     public bool CrossesAntimeridian => MinLongitude > MaxLongitude;
 
-    public bool Contains(GeoCoordinate c)
+    public bool Contains(GeoCoordinate coordinate)
     {
-        if (c.Latitude < MinLatitude || c.Latitude > MaxLatitude) return false;
+        if (coordinate.Latitude < MinLatitude || coordinate.Latitude > MaxLatitude)
+            return false;
+
         return CrossesAntimeridian
-            ? c.Longitude >= MinLongitude || c.Longitude <= MaxLongitude
-            : c.Longitude >= MinLongitude && c.Longitude <= MaxLongitude;
+            ? coordinate.Longitude >= MinLongitude || coordinate.Longitude <= MaxLongitude
+            : coordinate.Longitude >= MinLongitude && coordinate.Longitude <= MaxLongitude;
     }
 
     public static GeoBoundingBox Enclosing(IEnumerable<GeoCoordinate> points)
     {
-        double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-        var any = false;
-        foreach (var p in points)
+        double minLatitude = 90, maxLatitude = -90, minLongitude = 180, maxLongitude = -180;
+        var hasPoints = false;
+        foreach (var point in points)
         {
-            any = true;
-            minLat = Math.Min(minLat, p.Latitude);
-            maxLat = Math.Max(maxLat, p.Latitude);
-            minLon = Math.Min(minLon, p.Longitude);
-            maxLon = Math.Max(maxLon, p.Longitude);
+            hasPoints = true;
+            minLatitude = Math.Min(minLatitude, point.Latitude);
+            maxLatitude = Math.Max(maxLatitude, point.Latitude);
+            minLongitude = Math.Min(minLongitude, point.Longitude);
+            maxLongitude = Math.Max(maxLongitude, point.Longitude);
         }
 
-        if (!any) throw new DomainException("É preciso ao menos um ponto para montar a caixa.");
-        return new GeoBoundingBox(minLat, minLon, maxLat, maxLon);
+        if (!hasPoints)
+            throw new DomainException("É preciso ao menos um ponto para montar a caixa.");
+
+        return new GeoBoundingBox(minLatitude, minLongitude, maxLatitude, maxLongitude);
     }
 }

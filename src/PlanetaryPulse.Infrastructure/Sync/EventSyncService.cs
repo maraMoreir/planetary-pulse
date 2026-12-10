@@ -14,25 +14,28 @@ using PlanetaryPulse.Infrastructure.Persistence;
 namespace PlanetaryPulse.Infrastructure.Sync;
 
 /// <summary>
-/// Um ciclo de sincronização: busca eventos abertos e recém-encerrados, normaliza, faz upsert,
+/// Ciclo de sincronização: busca eventos abertos e recém-encerrados, normaliza, grava,
 /// cruza com as áreas monitoradas, registra o <see cref="SyncRun"/> e invalida o cache.
 /// </summary>
 public sealed class EventSyncService(
-    PulseDbContext db,
-    IEonetClient eonet,
+    PulseDbContext dbContext,
+    IEonetClient eonetClient,
     ImpactMatcher matcher,
-    AlertDispatcher alerts,
+    AlertDispatcher alertDispatcher,
     HybridCache cache,
     PulseMetrics metrics,
-    WriteGate gate,
+    WriteGate writeGate,
     TimeProvider clock,
     IOptions<SyncOptions> options,
     ILogger<EventSyncService> logger)
 {
+    private const int BatchSize = 200;
+    private const int MaxErrorLength = 2000;
+
     /// <summary>Executa um ciclo; devolve null se outra réplica já estiver sincronizando.</summary>
     public async Task<SyncRun?> RunOnceAsync(CancellationToken ct)
     {
-        await using var leadership = await gate.TryAcquireSyncLeadershipAsync(ct);
+        await using var leadership = await writeGate.TryAcquireSyncLeadershipAsync(ct);
         if (leadership is null)
         {
             logger.LogInformation("Outra instância já está sincronizando com a EONET; ciclo ignorado.");
@@ -44,46 +47,31 @@ public sealed class EventSyncService(
 
         try
         {
-            var openTask = eonet.GetEventsAsync(EonetStatus.Open, days: null, ct);
-            var closedTask = eonet.GetEventsAsync(EonetStatus.Closed, options.Value.ClosedLookbackDays, ct);
-            var payload = (await openTask).Concat(await closedTask).ToList();
-            run.Fetched = payload.Count;
+            var openTask = eonetClient.GetEventsAsync(EonetStatus.Open, days: null, ct);
+            var closedTask = eonetClient.GetEventsAsync(EonetStatus.Closed, options.Value.ClosedLookbackDays, ct);
+            var sourceEvents = (await openTask).Concat(await closedTask).ToList();
+            run.Fetched = sourceEvents.Count;
 
-            var snapshots = new Dictionary<string, EventSnapshot>(payload.Count);
-            foreach (var item in payload)
-            {
-                switch (EonetNormalizer.Normalize(item))
-                {
-                    case EventSnapshot s:
-                        // O mesmo id não deveria vir nas duas listas; se vier, o encerramento prevalece.
-                        if (!snapshots.TryGetValue(s.Id, out var prev) || prev.ClosedAt is null) snapshots[s.Id] = s;
-                        break;
-                    case RejectedEvent r:
-                        run.Rejected++;
-                        metrics.EventRejected();
-                        logger.LogWarning("Evento EONET {EventId} descartado: {Reason}", r.Id, r.Reason);
-                        break;
-                }
-            }
+            var snapshots = Normalize(sourceEvents, run);
 
-            await using (await gate.AcquireAsync(ct))
+            await using (await writeGate.AcquireAsync(ct))
             {
                 await UpsertAsync(snapshots, run, ct);
             }
 
             run.Status = SyncRunStatus.Succeeded;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception exception) when (exception is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             run.Status = SyncRunStatus.Failed;
-            run.Error = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
-            logger.LogError(ex, "Falha no ciclo de sincronização da EONET");
-            db.ChangeTracker.Clear();
+            run.Error = exception.Message.Length > MaxErrorLength ? exception.Message[..MaxErrorLength] : exception.Message;
+            logger.LogError(exception, "Falha no ciclo de sincronização da EONET");
+            dbContext.ChangeTracker.Clear();
         }
 
         run.FinishedAt = Now();
-        db.SyncRuns.Add(run);
-        await db.SaveChangesAsync(CancellationToken.None);
+        dbContext.SyncRuns.Add(run);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
 
         metrics.SyncCompleted(run.Status == SyncRunStatus.Succeeded, stopwatch.Elapsed);
         if (run.Status == SyncRunStatus.Succeeded)
@@ -97,20 +85,43 @@ public sealed class EventSyncService(
         return run;
     }
 
+    /// <summary>Normaliza os eventos recebidos. Se o mesmo id vier aberto e encerrado, o encerramento prevalece.</summary>
+    private Dictionary<string, EventSnapshot> Normalize(IReadOnlyList<EonetEvent> sourceEvents, SyncRun run)
+    {
+        var snapshots = new Dictionary<string, EventSnapshot>(sourceEvents.Count);
+        foreach (var sourceEvent in sourceEvents)
+        {
+            switch (EonetNormalizer.Normalize(sourceEvent))
+            {
+                case EventSnapshot snapshot:
+                    if (!snapshots.TryGetValue(snapshot.Id, out var previous) || previous.ClosedAt is null)
+                        snapshots[snapshot.Id] = snapshot;
+                    break;
+                case RejectedEvent rejected:
+                    run.Rejected++;
+                    metrics.EventRejected();
+                    logger.LogWarning("Evento EONET {EventId} descartado: {Reason}", rejected.Id, rejected.Reason);
+                    break;
+            }
+        }
+
+        return snapshots;
+    }
+
     private async Task UpsertAsync(Dictionary<string, EventSnapshot> snapshots, SyncRun run, CancellationToken ct)
     {
         var now = Now();
-        var areas = await db.MonitoredAreas.AsNoTracking().ToListAsync(ct);
+        var areas = await dbContext.MonitoredAreas.AsNoTracking().ToListAsync(ct);
         var pendingAlerts = new List<ImpactAlert>();
 
-        foreach (var batch in snapshots.Values.Chunk(200))
+        foreach (var batch in snapshots.Values.Chunk(BatchSize))
         {
-            var ids = batch.Select(s => s.Id).ToArray();
-            var existing = await db.Events
-                .Include(e => e.Geometries)
-                .Where(e => ids.Contains(e.Id))
+            var batchIds = batch.Select(snapshot => snapshot.Id).ToArray();
+            var existingEvents = await dbContext.Events
+                .Include(naturalEvent => naturalEvent.Geometries)
+                .Where(naturalEvent => batchIds.Contains(naturalEvent.Id))
                 .AsSplitQuery()
-                .ToDictionaryAsync(e => e.Id, ct);
+                .ToDictionaryAsync(naturalEvent => naturalEvent.Id, ct);
 
             foreach (var snapshot in batch)
             {
@@ -118,7 +129,7 @@ public sealed class EventSyncService(
                 EventChanges changes;
                 try
                 {
-                    if (existing.TryGetValue(snapshot.Id, out var current))
+                    if (existingEvents.TryGetValue(snapshot.Id, out var current))
                     {
                         naturalEvent = current;
                         changes = current.Apply(snapshot, now);
@@ -126,15 +137,15 @@ public sealed class EventSyncService(
                     else
                     {
                         naturalEvent = NaturalEvent.Create(snapshot, now);
-                        db.Events.Add(naturalEvent);
+                        dbContext.Events.Add(naturalEvent);
                         changes = EventChanges.Created;
                     }
                 }
-                catch (DomainException ex)
+                catch (DomainException exception)
                 {
                     run.Rejected++;
                     metrics.EventRejected();
-                    logger.LogWarning("Evento {EventId} rejeitado pelo domínio: {Reason}", snapshot.Id, ex.Message);
+                    logger.LogWarning("Evento {EventId} rejeitado pelo domínio: {Reason}", snapshot.Id, exception.Message);
                     continue;
                 }
 
@@ -161,13 +172,12 @@ public sealed class EventSyncService(
                 }
             }
 
-            await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
+            await dbContext.SaveChangesAsync(ct);
+            dbContext.ChangeTracker.Clear();
             pendingAlerts.AddRange(matcher.TakeNewMatches());
         }
 
-        // Alertas só depois de persistir, para nunca avisar sobre algo que não foi gravado.
-        await alerts.DispatchAsync(pendingAlerts, ct);
+        await alertDispatcher.DispatchAsync(pendingAlerts, ct);
     }
 
     private DateTime Now() => clock.GetUtcNow().UtcDateTime;

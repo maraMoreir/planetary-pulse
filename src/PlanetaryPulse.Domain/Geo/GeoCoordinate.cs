@@ -1,6 +1,5 @@
 namespace PlanetaryPulse.Domain.Geo;
 
-/// <summary>Coordenada geográfica WGS84 imutável (graus decimais).</summary>
 public readonly record struct GeoCoordinate
 {
     public const double EarthRadiusKm = 6371.0088;
@@ -38,15 +37,16 @@ public readonly record struct GeoCoordinate
     /// <summary>Distância de grande círculo em km (fórmula de Haversine).</summary>
     public double DistanceKmTo(GeoCoordinate other)
     {
-        var dLat = ToRadians(other.Latitude - Latitude);
-        var dLon = ToRadians(other.Longitude - Longitude);
-        var lat1 = ToRadians(Latitude);
-        var lat2 = ToRadians(other.Latitude);
+        var deltaLatitude = ToRadians(other.Latitude - Latitude);
+        var deltaLongitude = ToRadians(other.Longitude - Longitude);
+        var originLatitude = ToRadians(Latitude);
+        var targetLatitude = ToRadians(other.Latitude);
 
-        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
-                Math.Cos(lat1) * Math.Cos(lat2) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-        return EarthRadiusKm * c;
+        var haversine = Math.Sin(deltaLatitude / 2) * Math.Sin(deltaLatitude / 2) +
+                        Math.Cos(originLatitude) * Math.Cos(targetLatitude) *
+                        Math.Sin(deltaLongitude / 2) * Math.Sin(deltaLongitude / 2);
+        var centralAngle = 2 * Math.Atan2(Math.Sqrt(haversine), Math.Sqrt(1 - haversine));
+        return EarthRadiusKm * centralAngle;
     }
 
     internal static double ToRadians(double degrees) => degrees * Math.PI / 180d;

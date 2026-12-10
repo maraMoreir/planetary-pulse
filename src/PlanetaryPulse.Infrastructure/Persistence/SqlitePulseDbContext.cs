@@ -4,8 +4,7 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace PlanetaryPulse.Infrastructure.Persistence;
 
 /// <summary>
-/// Mesmo modelo do <see cref="PulseDbContext"/>, com migrations próprias para o SQLite (desenvolvimento local).
-/// É a abordagem recomendada pelo EF Core para manter um conjunto de migrations por provedor.
+/// Mesmo modelo do <see cref="PulseDbContext"/>, com migrations próprias para o SQLite usado em desenvolvimento.
 /// </summary>
 public sealed class SqlitePulseDbContext(DbContextOptions<SqlitePulseDbContext> options) : PulseDbContext(options);
 

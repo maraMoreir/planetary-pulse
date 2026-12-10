@@ -11,24 +11,23 @@ public class ImpactAssessorTests
     private static readonly DateTime T0 = new(2026, 10, 7, 9, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Now = new(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc);
 
-    // Área centrada no equador/meridiano zero: 1 grau de latitude ≈ 111,2 km.
     private static MonitoredArea Area(double radiusKm) =>
         MonitoredArea.Create("Área teste", AreaKind.Facility, new GeoRadius(new GeoCoordinate(0, 0), radiusKm), Now);
 
-    private static NaturalEvent StormAt(double lat, double? kts = 40) =>
-        NaturalEvent.Create(Storm(null, Point(T0, lat, 0, kts)), Now);
+    private static NaturalEvent StormAt(double latitude, double? kts = 40) =>
+        NaturalEvent.Create(Storm(null, Point(T0, latitude, 0, kts)), Now);
 
     [Theory]
-    [InlineData(0.2, ImpactSeverity.Critical)]   // ~22 km  (≤ 25% de 100 km)
-    [InlineData(0.4, ImpactSeverity.High)]       // ~44 km  (≤ 50%)
-    [InlineData(0.8, ImpactSeverity.Moderate)]   // ~89 km  (≤ 100%)
-    [InlineData(1.2, ImpactSeverity.Low)]        // ~133 km (faixa de alerta, até 150 km)
-    public void Severidade_pela_proximidade_relativa_ao_raio(double lat, ImpactSeverity expected)
+    [InlineData(0.2, ImpactSeverity.Critical)]
+    [InlineData(0.4, ImpactSeverity.High)]
+    [InlineData(0.8, ImpactSeverity.Moderate)]
+    [InlineData(1.2, ImpactSeverity.Low)]
+    public void Severidade_pela_proximidade_relativa_ao_raio(double latitude, ImpactSeverity expected)
     {
-        var assessment = ImpactAssessor.Assess(StormAt(lat), Area(100));
+        var assessment = ImpactAssessor.Assess(StormAt(latitude), Area(100));
         Assert.NotNull(assessment);
         Assert.Equal(expected, assessment.Severity);
-        Assert.Equal(lat * 111.2, assessment.DistanceKm, 0);
+        Assert.Equal(latitude * 111.2, assessment.DistanceKm, 0);
     }
 
     [Fact]
@@ -44,9 +43,9 @@ public class ImpactAssessorTests
     [Fact]
     public void Evento_encerrado_nao_gera_impacto()
     {
-        var e = NaturalEvent.Create(Storm(T0.AddDays(1), Point(T0, 0, 0, 40)), Now);
-        Assert.Equal(EventStatus.Closed, e.Status);
-        Assert.Null(ImpactAssessor.Assess(e, Area(100)));
+        var closedStorm = NaturalEvent.Create(Storm(T0.AddDays(1), Point(T0, 0, 0, 40)), Now);
+        Assert.Equal(EventStatus.Closed, closedStorm.Status);
+        Assert.Null(ImpactAssessor.Assess(closedStorm, Area(100)));
     }
 
     [Fact]

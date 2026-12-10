@@ -14,15 +14,15 @@ public enum EonetStatus
     Closed,
 }
 
-/// <summary>Cliente tipado da EONET. A resiliência (retry, timeout, circuit breaker) é configurada no HttpClient.</summary>
-internal sealed class EonetClient(HttpClient http) : IEonetClient
+internal sealed class EonetClient(HttpClient httpClient) : IEonetClient
 {
     public async Task<IReadOnlyList<EonetEvent>> GetEventsAsync(EonetStatus status, int? days, CancellationToken ct)
     {
         var url = $"events?status={(status == EonetStatus.Open ? "open" : "closed")}";
-        if (days is > 0) url += $"&days={days}";
+        if (days is > 0)
+            url += $"&days={days}";
 
-        var response = await http.GetFromJsonAsync<EonetEventsResponse>(url, ct);
+        var response = await httpClient.GetFromJsonAsync<EonetEventsResponse>(url, ct);
         return response?.Events ?? [];
     }
 }

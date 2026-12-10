@@ -1,9 +1,8 @@
 namespace PlanetaryPulse.Domain.Geo;
 
 /// <summary>
-/// Geometria normalizada de um evento. Hierarquia <c>closed</c> (C# 15): o compilador conhece
-/// todos os casos (ponto, linha, polígono), então os <c>switch</c> sobre ela são exaustivos sem <c>default</c>.
-/// Coordenadas já validadas e em (lat, lon).
+/// Geometria normalizada de um evento, com coordenadas já validadas.
+/// Por ser uma hierarquia <c>closed</c>, os <c>switch</c> sobre ela são exaustivos sem <c>default</c>.
 /// </summary>
 public closed record GeoShape
 {
@@ -24,59 +23,62 @@ public closed record GeoShape
     public static GeoShape Polygon(IReadOnlyList<GeoCoordinate> ring) =>
         ring.Count >= 3 ? new PolygonShape([.. ring]) : throw new DomainException("Um polígono precisa de ao menos 3 pontos.");
 
-    /// <summary>Ponto representativo: o próprio ponto ou o centróide dos vértices.</summary>
     public GeoCoordinate Representative => this switch
     {
-        PointShape p => p.Position,
-        LineShape l => Centroid(l.Points),
-        PolygonShape g => Centroid(g.OpenRing),
+        PointShape point => point.Position,
+        LineShape line => Centroid(line.Points),
+        PolygonShape polygon => Centroid(polygon.OpenRing),
     };
 
     public GeoBoundingBox BoundingBox => GeoBoundingBox.Enclosing(Points);
 
     /// <summary>
-    /// Distância aproximada (km) de um ponto até a geometria: 0 se o ponto está dentro do polígono;
-    /// caso contrário, a menor distância até os vértices/segmentos. Suficiente para o MVP;
-    /// com PostGIS isso viraria ST_Distance(geography).
+    /// Distância aproximada em km de um ponto até a geometria: zero dentro do polígono,
+    /// senão a menor distância até os vértices e segmentos.
     /// </summary>
-    public double DistanceKmFrom(GeoCoordinate point) => this switch
+    public double DistanceKmFrom(GeoCoordinate target) => this switch
     {
-        PointShape p => p.Position.DistanceKmTo(point),
-        LineShape l => DistanceToPath(point, l.Points, closeRing: false),
-        PolygonShape g => g.ContainsPlanar(point) ? 0 : DistanceToPath(point, g.OpenRing, closeRing: true),
+        PointShape point => point.Position.DistanceKmTo(target),
+        LineShape line => DistanceToPath(target, line.Points, closeRing: false),
+        PolygonShape polygon => polygon.ContainsPlanar(target) ? 0 : DistanceToPath(target, polygon.OpenRing, closeRing: true),
     };
 
     public bool SameGeometryAs(GeoShape other) => Kind == other.Kind && Points.SequenceEqual(other.Points);
 
     private static GeoCoordinate Centroid(IReadOnlyList<GeoCoordinate> points) =>
-        new(points.Average(p => p.Latitude), points.Average(p => p.Longitude));
+        new(points.Average(point => point.Latitude), points.Average(point => point.Longitude));
 
-    private static double DistanceToPath(GeoCoordinate p, IReadOnlyList<GeoCoordinate> path, bool closeRing)
+    private static double DistanceToPath(GeoCoordinate target, IReadOnlyList<GeoCoordinate> path, bool closeRing)
     {
-        var best = double.MaxValue;
-        var segments = closeRing ? path.Count : path.Count - 1;
-        for (var i = 0; i < path.Count; i++)
+        var shortest = double.MaxValue;
+        var segmentCount = closeRing ? path.Count : path.Count - 1;
+        for (var index = 0; index < path.Count; index++)
         {
-            best = Math.Min(best, path[i].DistanceKmTo(p));
-            if (i < segments) best = Math.Min(best, DistanceToSegmentKm(p, path[i], path[(i + 1) % path.Count]));
+            shortest = Math.Min(shortest, path[index].DistanceKmTo(target));
+            if (index < segmentCount)
+            {
+                var segmentEnd = path[(index + 1) % path.Count];
+                shortest = Math.Min(shortest, DistanceToSegmentKm(target, path[index], segmentEnd));
+            }
         }
 
-        return best;
+        return shortest;
     }
 
-    private static double DistanceToSegmentKm(GeoCoordinate p, GeoCoordinate a, GeoCoordinate b)
+    private static double DistanceToSegmentKm(GeoCoordinate target, GeoCoordinate segmentStart, GeoCoordinate segmentEnd)
     {
-        // Amostragem do segmento: simples e robusta (precisão ~ comprimento/16).
-        const int samples = 16;
-        var best = double.MaxValue;
-        for (var s = 1; s < samples; s++)
+        const int sampleCount = 16;
+        var shortest = double.MaxValue;
+        for (var sampleIndex = 1; sampleIndex < sampleCount; sampleIndex++)
         {
-            var t = s / (double)samples;
-            var sample = new GeoCoordinate(a.Latitude + (b.Latitude - a.Latitude) * t, a.Longitude + (b.Longitude - a.Longitude) * t);
-            best = Math.Min(best, sample.DistanceKmTo(p));
+            var fraction = sampleIndex / (double)sampleCount;
+            var sample = new GeoCoordinate(
+                segmentStart.Latitude + (segmentEnd.Latitude - segmentStart.Latitude) * fraction,
+                segmentStart.Longitude + (segmentEnd.Longitude - segmentStart.Longitude) * fraction);
+            shortest = Math.Min(shortest, sample.DistanceKmTo(target));
         }
 
-        return best;
+        return shortest;
     }
 }
 
@@ -94,22 +96,26 @@ public sealed record PolygonShape(IReadOnlyList<GeoCoordinate> Ring) : GeoShape
 {
     public override IReadOnlyList<GeoCoordinate> Points => Ring;
 
-    /// <summary>Anel sem o vértice de fechamento repetido (GeoJSON repete o primeiro ponto no fim).</summary>
+    /// <summary>Anel sem o vértice de fechamento que o GeoJSON repete no fim.</summary>
     public IReadOnlyList<GeoCoordinate> OpenRing => Ring.Count > 3 && Ring[0] == Ring[^1] ? Ring.Take(Ring.Count - 1).ToArray() : Ring;
 
-    /// <summary>Ray casting no plano lat/lon (adequado para os polígonos de eventos, que são pequenos).</summary>
-    internal bool ContainsPlanar(GeoCoordinate p)
+    /// <summary>Ray casting no plano lat/lon, adequado para os polígonos pequenos dos eventos.</summary>
+    internal bool ContainsPlanar(GeoCoordinate target)
     {
         var ring = OpenRing;
         var inside = false;
-        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        for (int currentIndex = 0, previousIndex = ring.Count - 1; currentIndex < ring.Count; previousIndex = currentIndex++)
         {
-            var (pi, pj) = (ring[i], ring[j]);
-            if ((pi.Latitude > p.Latitude) != (pj.Latitude > p.Latitude) &&
-                p.Longitude < (pj.Longitude - pi.Longitude) * (p.Latitude - pi.Latitude) / (pj.Latitude - pi.Latitude) + pi.Longitude)
-            {
+            var current = ring[currentIndex];
+            var previous = ring[previousIndex];
+            var crossesLatitude = (current.Latitude > target.Latitude) != (previous.Latitude > target.Latitude);
+            if (!crossesLatitude)
+                continue;
+
+            var intersectionLongitude = (previous.Longitude - current.Longitude) * (target.Latitude - current.Latitude) /
+                                        (previous.Latitude - current.Latitude) + current.Longitude;
+            if (target.Longitude < intersectionLongitude)
                 inside = !inside;
-            }
         }
 
         return inside;

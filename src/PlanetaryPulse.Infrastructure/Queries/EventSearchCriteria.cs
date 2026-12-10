@@ -3,7 +3,6 @@ using PlanetaryPulse.Domain.Geo;
 
 namespace PlanetaryPulse.Infrastructure.Queries;
 
-/// <summary>Filtros já validados de <c>GET /api/v1/events</c>.</summary>
 public sealed record EventSearchCriteria(
     EventCategory? Category,
     EventStatus? Status,

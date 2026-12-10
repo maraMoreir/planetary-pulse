@@ -7,7 +7,6 @@ public enum SyncRunStatus
     Failed,
 }
 
-/// <summary>Registro de um ciclo de sincronização (auditoria e endpoint de status).</summary>
 public sealed class SyncRun
 {
     public long Id { get; set; }

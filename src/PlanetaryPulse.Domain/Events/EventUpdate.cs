@@ -11,7 +11,6 @@ public enum EventUpdateKind
     Reopened,
 }
 
-/// <summary>Entrada do histórico de atualizações de um evento.</summary>
 public sealed class EventUpdate
 {
     public long Id { get; private set; }

@@ -11,10 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddPlanetaryPulseInfrastructure(builder.Configuration);
 
-builder.Services.ConfigureHttpJsonOptions(o =>
+builder.Services.ConfigureHttpJsonOptions(jsonOptions =>
 {
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
-    o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    jsonOptions.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+    jsonOptions.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
@@ -35,9 +35,8 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.MapOpenApi();
-app.MapScalarApiReference(o => o.WithTitle("Planetary Pulse API")); // documentação interativa em /scalar/v1
+app.MapScalarApiReference(scalarOptions => scalarOptions.WithTitle("Planetary Pulse API"));
 
-// Frontend (wwwroot): painel com o globo em "/"
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapHealthChecks("/health");

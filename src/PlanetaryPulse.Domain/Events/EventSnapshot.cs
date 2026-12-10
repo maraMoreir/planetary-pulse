@@ -2,7 +2,6 @@ using PlanetaryPulse.Domain.Geo;
 
 namespace PlanetaryPulse.Domain.Events;
 
-/// <summary>Estado de um evento como reportado pela fonte, já normalizado.</summary>
 public sealed record EventSnapshot(
     string Id,
     string Title,

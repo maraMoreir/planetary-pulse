@@ -9,23 +9,21 @@ public enum DatabaseProvider
     Postgres,
 }
 
-/// <summary>Provedor e connection string resolvidos a partir da configuração.</summary>
 public sealed record DatabaseSettings(DatabaseProvider Provider, string ConnectionString)
 {
     /// <summary>
-    /// Lê <c>Database:Provider</c> e <c>DATABASE_URL</c> (se houver) ou <c>ConnectionStrings:Pulse</c>. <c>DATABASE_URL</c> pode vir no formato
-    /// URI (<c>postgresql://usuario:senha@host/banco?sslmode=require</c>), que é o que Neon, Render e afins fornecem.
+    /// Lê <c>Database:Provider</c> e a connection string. <c>DATABASE_URL</c> (Neon, Render) tem prioridade
+    /// sobre <c>ConnectionStrings:Pulse</c> e pode vir no formato URI <c>postgresql://usuario:senha@host/banco</c>.
     /// </summary>
     public static DatabaseSettings FromConfiguration(IConfiguration configuration)
     {
-        // DATABASE_URL vem do ambiente de hospedagem (Neon, Render…) e tem prioridade sobre o appsettings,
-        // que traz a connection string SQLite de desenvolvimento.
         var databaseUrl = configuration["DATABASE_URL"];
-        var raw = string.IsNullOrWhiteSpace(databaseUrl) ? configuration.GetConnectionString("Pulse") : databaseUrl;
+        var connectionString = string.IsNullOrWhiteSpace(databaseUrl) ? configuration.GetConnectionString("Pulse") : databaseUrl;
 
         var providerSetting = configuration["Database:Provider"];
-        var looksLikePostgresUri = raw is not null &&
-            (raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase));
+        var looksLikePostgresUri = connectionString is not null &&
+            (connectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+             connectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase));
 
         var provider = (providerSetting?.ToLowerInvariant(), looksLikePostgresUri) switch
         {
@@ -34,38 +32,47 @@ public sealed record DatabaseSettings(DatabaseProvider Provider, string Connecti
             _ => throw new InvalidOperationException($"Database:Provider desconhecido: '{providerSetting}'. Use Sqlite ou Postgres."),
         };
 
-        if (string.IsNullOrWhiteSpace(raw))
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            if (provider == DatabaseProvider.Postgres) throw new InvalidOperationException("Informe ConnectionStrings:Pulse ou DATABASE_URL para o PostgreSQL.");
-            raw = "Data Source=planetary-pulse.db";
+            if (provider == DatabaseProvider.Postgres)
+                throw new InvalidOperationException("Informe ConnectionStrings:Pulse ou DATABASE_URL para o PostgreSQL.");
+            connectionString = DefaultSqliteConnectionString;
         }
 
-        return new DatabaseSettings(provider, looksLikePostgresUri ? FromUri(raw) : raw);
+        return new DatabaseSettings(provider, looksLikePostgresUri ? FromUri(connectionString) : connectionString);
     }
+
+    private const string DefaultSqliteConnectionString = "Data Source=planetary-pulse.db";
+    private const int DefaultPostgresPort = 5432;
 
     internal static string FromUri(string uri)
     {
-        var u = new Uri(uri);
-        var userInfo = u.UserInfo.Split(':', 2);
+        var databaseUri = new Uri(uri);
+        var userInfo = databaseUri.UserInfo.Split(':', 2);
         var builder = new NpgsqlConnectionStringBuilder
         {
-            Host = u.Host,
-            Port = u.IsDefaultPort || u.Port <= 0 ? 5432 : u.Port,
-            Database = Uri.UnescapeDataString(u.AbsolutePath.TrimStart('/')),
+            Host = databaseUri.Host,
+            Port = databaseUri.IsDefaultPort || databaseUri.Port <= 0 ? DefaultPostgresPort : databaseUri.Port,
+            Database = Uri.UnescapeDataString(databaseUri.AbsolutePath.TrimStart('/')),
             Username = Uri.UnescapeDataString(userInfo[0]),
             Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
         };
 
-        foreach (var pair in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var queryParameter in databaseUri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
-            var kv = pair.Split('=', 2);
-            var key = Uri.UnescapeDataString(kv[0]).ToLowerInvariant();
-            var value = kv.Length > 1 ? Uri.UnescapeDataString(kv[1]) : "";
+            var keyAndValue = queryParameter.Split('=', 2);
+            var key = Uri.UnescapeDataString(keyAndValue[0]).ToLowerInvariant();
+            var value = keyAndValue.Length > 1 ? Uri.UnescapeDataString(keyAndValue[1]) : "";
             switch (key)
             {
-                case "sslmode": builder.SslMode = Enum.Parse<SslMode>(value.Replace("-", ""), ignoreCase: true); break;
-                case "channel_binding": break; // parâmetro do libpq que o Npgsql não usa
-                default: builder[key] = value; break;
+                case "sslmode":
+                    builder.SslMode = Enum.Parse<SslMode>(value.Replace("-", ""), ignoreCase: true);
+                    break;
+                case "channel_binding":
+                    break;
+                default:
+                    builder[key] = value;
+                    break;
             }
         }
 

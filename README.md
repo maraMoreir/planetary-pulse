@@ -163,6 +163,18 @@ bibliotecas, texturas e fontes estão em `wwwroot/vendor`.
 - **Barra superior:** status da última sincronização com a EONET (atualizado a cada 30 s; o globo recarrega
   sozinho quando um novo ciclo termina), relógio UTC e link para a documentação da API.
 
+## Telas
+
+**Área monitorada com impactos.** Los Angeles cadastrada com raio de 300 km: o círculo fica laranja e pulsa quando há
+impacto ativo, e o painel da direita lista os incêndios próximos por severidade e distância.
+
+![Painel com a área de Los Angeles e os incêndios que a afetam](docs/telas/painel-area-impactos.jpg)
+
+**Navegação temporal pelo tesseract.** Viajando no tempo até 03/11/2024: o globo mostra só os eventos ativos naquele
+momento, e o painel da direita traz os detalhes e o histórico do evento selecionado.
+
+![Painel em modo de viagem no tempo, com um incêndio no Paraguai selecionado](docs/telas/painel-tesseract-tempo.jpg)
+
 ## Sincronização
 
 A cada `Sync:Interval` (padrão 15 min, e uma vez na partida) o worker:

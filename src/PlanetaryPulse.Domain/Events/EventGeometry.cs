@@ -2,7 +2,6 @@ using PlanetaryPulse.Domain.Geo;
 
 namespace PlanetaryPulse.Domain.Events;
 
-/// <summary>Uma observação geométrica do evento num instante (a EONET envia uma série delas).</summary>
 public sealed class EventGeometry
 {
     public long Id { get; private set; }
