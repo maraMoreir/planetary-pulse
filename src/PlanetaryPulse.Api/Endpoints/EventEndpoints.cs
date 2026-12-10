@@ -1,3 +1,4 @@
+using PlanetaryPulse.Infrastructure.Climate;
 using PlanetaryPulse.Domain.Events;
 using PlanetaryPulse.Domain.Geo;
 using PlanetaryPulse.Infrastructure.Queries;
@@ -55,6 +56,25 @@ public static class EventEndpoints
             .WithSummary("Detalhes do evento com geometrias e histórico de atualizações")
             .Produces<EventDetailsDto>()
             .Produces(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id}/climate", async (string id, ClimateService climate, ILogger<ClimateService> logger, CancellationToken ct) =>
+            {
+                try
+                {
+                    return await climate.GetForEventAsync(id, ct) is { } context ? Results.Ok(context) : Results.NotFound();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or Polly.Timeout.TimeoutRejectedException or Polly.CircuitBreaker.BrokenCircuitException)
+                {
+                    logger.LogWarning(ex, "NASA POWER indisponível para o evento {EventId}", id);
+                    return Results.Problem(title: "Contexto climático indisponível", detail: "A NASA POWER não respondeu. Tente novamente em instantes.",
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+            })
+            .WithName("GetEventClimate")
+            .WithSummary("Contexto climático do local do evento (NASA POWER): 7 dias de temperatura, chuva, umidade e vento")
+            .Produces<ClimateContextDto>()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return api;
     }

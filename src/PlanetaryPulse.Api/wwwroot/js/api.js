@@ -15,6 +15,7 @@ async function request(path, options = {}) {
 export const api = {
   mapEvents: () => request("/events/map?status=all"),
   event: id => request(`/events/${encodeURIComponent(id)}`),
+  climate: id => request(`/events/${encodeURIComponent(id)}/climate`),
   categories: () => request("/categories"),
   areas: () => request("/monitored-areas"),
   areaImpacts: id => request(`/monitored-areas/${id}/impacts`),

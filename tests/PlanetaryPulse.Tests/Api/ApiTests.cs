@@ -255,6 +255,35 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Clima_do_evento_vem_da_nasa_power_com_resumo()
+    {
+        await _factory.SyncAsync();
+
+        var climate = await Get<PlanetaryPulse.Infrastructure.Climate.ClimateContextDto>("/api/v1/events/EONET_25117/climate");
+
+        Assert.Equal(7, climate!.Days.Count);
+        Assert.Equal(new DateOnly(2026, 10, 5), climate.End); // termina na última observação do incêndio
+        Assert.Equal(new DateOnly(2026, 9, 29), climate.Start);
+        Assert.Null(climate.Days[0].PrecipitationMm);          // -999 = sem dado
+        Assert.Equal(15, climate.Summary.TotalPrecipitationMm); // 6 dias × 2,5 mm
+        Assert.Equal(23, climate.Summary.AvgTemperatureC);
+        Assert.Equal(34, climate.Summary.MaxTemperatureC);
+        Assert.Equal((41.02, -115.21), (_factory.Power.LastRequest!.Value.Lat, _factory.Power.LastRequest.Value.Lon));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/v1/events/EONET_404/climate")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Clima_indisponivel_retorna_503()
+    {
+        await _factory.SyncAsync();
+        _factory.Power.Failure = new HttpRequestException("POWER fora do ar");
+
+        var response = await _http.GetAsync("/api/v1/events/EONET_24990/climate");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Cadastro_de_area_invalida_retorna_400()
     {
         var response = await _http.PostAsJsonAsync("/api/v1/monitored-areas",

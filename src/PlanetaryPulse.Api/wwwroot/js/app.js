@@ -277,6 +277,24 @@ function segmented(id, onChange) {
 }
 segmented("#status-filter", v => { state.status = v; render(); });
 segmented("#period-filter", v => { state.periodDays = Number(v); render(); });
+segmented("#layer-filter", v => setLayer(v));
+
+// Camada de satélite: mosaico VIIRS True Color do dia anterior (NASA GIBS, WMTS em Web Mercator).
+function setLayer(layer) {
+  const credit = $("#layer-credit");
+  if (layer === "satellite") {
+    const date = new Date(Date.now() - DAY).toISOString().slice(0, 10);
+    globe.globeTileEngineUrl((x, y, level) =>
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/${level}/${y}/${x}.jpg`)
+      .globeTileEngineMaxLevel(9);
+    $("#layer-date").textContent = new Date(date + "T12:00:00Z").toLocaleDateString("pt-BR");
+    credit.hidden = false;
+  } else {
+    globe.globeTileEngineUrl(null);
+    globe.globeImageUrl("vendor/img/earth-night.jpg");
+    credit.hidden = true;
+  }
+}
 
 // ---------------------------------------------------------------- tesseract / linha do tempo
 const tesseract = new Tesseract($("#tesseract"));
@@ -528,14 +546,56 @@ function renderEventView() {
       <dt>Áreas</dt><dd>${ev.activeImpacts ? `<span style="color:var(--amber)">${ev.activeImpacts} sob impacto</span>` : "nenhuma afetada"}</dd>
       <dt>Fontes</dt><dd>${ev.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.id)} ↗</a>`).join(" · ") || "—"}</dd>
     </dl>
+    <div class="panel-title"><span>Clima no local · NASA POWER</span><span class="tick">7D</span></div>
+    <div class="climate" id="climate"><span class="muted">Carregando dados climáticos…</span></div>
     <div class="panel-title"><span>Histórico</span><span class="tick">${String(history.length).padStart(2, "0")}</span></div>
     <ul class="timeline">${history.map(h => `<li><time>${fmtDateTime(h.recordedAt)}</time><strong>${UPDATE_LABEL[h.kind] ?? h.kind}</strong><br><span class="muted">${esc(h.description)}</span></li>`).join("")}</ul>`;
+
+  loadClimate(ev.id);
 
   $("#back").addEventListener("click", () => {
     state.selectedEvent = null;
     if (from?.name === "area") { state.view = from; renderAreaView(); renderOverlays(); }
     else show({ name: "areas" });
   });
+}
+
+async function loadClimate(id) {
+  const box = () => (state.selectedEvent?.id === id ? $("#climate") : null);
+  try {
+    const c = await api.climate(id);
+    if (!box()) return;
+    const fmt = (v, unit, digits = 1) => (v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: digits })}${unit}`);
+    box().innerHTML = `
+      <div class="grid">
+        <div class="metric"><strong>${fmt(c.summary.avgTemperatureC, "°C")}</strong><span>temp. média</span></div>
+        <div class="metric"><strong>${fmt(c.summary.maxTemperatureC, "°C")}</strong><span>máxima</span></div>
+        <div class="metric"><strong>${fmt(c.summary.totalPrecipitationMm, " mm")}</strong><span>chuva</span></div>
+        <div class="metric"><strong>${fmt(c.summary.avgHumidityPct, "%", 0)}</strong><span>umidade</span></div>
+        <div class="metric"><strong>${fmt(c.summary.avgWindMs, " m/s")}</strong><span>vento</span></div>
+        <div class="metric"><strong>${new Date(c.end + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</strong><span>até</span></div>
+      </div>
+      ${climateChart(c.days)}
+      <div class="legend"><span><i style="background:var(--amber)"></i>máxima diária</span><span><i style="background:var(--ice);height:6px"></i>chuva</span></div>`;
+  } catch (err) {
+    if (box()) box().innerHTML = `<span class="muted">${esc(err.message)}</span>`;
+  }
+}
+
+function climateChart(days) {
+  const W = 320, H = 70, pad = 4, n = days.length;
+  const temps = days.map(d => d.temperatureMaxC).filter(v => v != null);
+  const rain = days.map(d => d.precipitationMm ?? 0);
+  const tMin = Math.min(...temps), tMax = Math.max(...temps), rMax = Math.max(1, ...rain);
+  const x = i => pad + (i * (W - 2 * pad)) / Math.max(1, n - 1);
+  const bars = rain.map((r, i) => {
+    const h = (r / rMax) * (H - 18);
+    return `<rect x="${x(i) - 5}" y="${H - h}" width="10" height="${h}" fill="rgba(143,211,255,.45)"/>`;
+  }).join("");
+  const line = days.map((d, i) => d.temperatureMaxC == null ? null : `${x(i)},${pad + (1 - (d.temperatureMaxC - tMin) / Math.max(1, tMax - tMin)) * (H - 24)}`)
+    .filter(Boolean).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Temperatura máxima e chuva nos últimos 7 dias">
+    ${bars}<polyline points="${line}" fill="none" stroke="#e8a65a" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 // ---------------------------------------------------------------- clique no globo
