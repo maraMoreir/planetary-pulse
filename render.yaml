@@ -1,0 +1,22 @@
+# Blueprint do Render (https://render.com/docs/blueprint-spec).
+# Banco: PostgreSQL externo com PostGIS (ex.: Neon). Cole a URL em DATABASE_URL no painel do Render.
+services:
+  - type: web
+    name: planetary-pulse
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: Database__Provider
+        value: Postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: PORT
+        value: "8080"
+      - key: Sync__Interval
+        value: "00:15:00"
+      - key: Alerts__WebhookUrls__0
+        sync: false

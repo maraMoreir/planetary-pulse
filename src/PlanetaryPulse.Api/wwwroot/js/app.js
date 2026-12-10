@@ -279,13 +279,13 @@ segmented("#status-filter", v => { state.status = v; render(); });
 segmented("#period-filter", v => { state.periodDays = Number(v); render(); });
 segmented("#layer-filter", v => setLayer(v));
 
-// Camada de satélite: mosaico VIIRS True Color do dia anterior (NASA GIBS, WMTS em Web Mercator).
+// Camada de satélite: mosaico VIIRS (NOAA-20) True Color do dia anterior (NASA GIBS, WMTS em Web Mercator).
 function setLayer(layer) {
   const credit = $("#layer-credit");
   if (layer === "satellite") {
     const date = new Date(Date.now() - DAY).toISOString().slice(0, 10);
     globe.globeTileEngineUrl((x, y, level) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/${level}/${y}/${x}.jpg`)
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/${level}/${y}/${x}.jpg`)
       .globeTileEngineMaxLevel(9);
     $("#layer-date").textContent = new Date(date + "T12:00:00Z").toLocaleDateString("pt-BR");
     credit.hidden = false;
