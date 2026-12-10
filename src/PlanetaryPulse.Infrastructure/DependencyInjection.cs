@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PlanetaryPulse.Infrastructure.Climate;
 using PlanetaryPulse.Infrastructure.Eonet;
@@ -22,11 +23,10 @@ public static class DependencyInjection
         // Banco: SQLite para desenvolvimento/testes, PostgreSQL (com PostGIS) para produção.
         var database = DatabaseSettings.FromConfiguration(configuration);
         services.AddSingleton(database);
-        services.AddDbContext<PulseDbContext>(options =>
-        {
-            if (database.Provider == DatabaseProvider.Postgres) options.UseNpgsql(database.ConnectionString);
-            else options.UseSqlite(database.ConnectionString);
-        });
+        if (database.Provider == DatabaseProvider.Postgres)
+            services.AddDbContext<PulseDbContext>(o => o.UseNpgsql(database.ConnectionString));
+        else
+            services.AddDbContext<PulseDbContext, SqlitePulseDbContext>(o => o.UseSqlite(database.ConnectionString));
 
         // Cache: HybridCache (L1 em memória; L2 distribuído automático se houver IDistributedCache, ex.: Redis).
         services.AddHybridCache(o =>
@@ -95,14 +95,24 @@ public static class DependencyInjection
         if (services.All(d => d.ServiceType != typeof(TimeProvider))) services.AddSingleton(TimeProvider.System);
     }
 
-    /// <summary>
-    /// PostgreSQL: aplica as migrations (inclui PostGIS). SQLite (dev/testes): cria o schema direto do modelo.
-    /// </summary>
+    /// <summary>Aplica as migrations pendentes do provedor em uso (PostgreSQL com PostGIS, ou SQLite).</summary>
     public static async Task EnsurePulseDatabaseAsync(this IServiceProvider services, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
-        if (db.Database.IsNpgsql()) await db.Database.MigrateAsync(ct);
-        else await db.Database.EnsureCreatedAsync(ct);
+
+        // Bancos SQLite de desenvolvimento criados antes das migrations (via EnsureCreated) não têm histórico;
+        // como guardam só um espelho da EONET e áreas de teste, são recriados.
+        if (db.Database.IsSqlite() && await db.Database.CanConnectAsync(ct) &&
+            !(await db.Database.GetAppliedMigrationsAsync(ct)).Any() &&
+            (await db.Database.GetPendingMigrationsAsync(ct)).Any() &&
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'natural_events'").SingleAsync(ct) > 0)
+        {
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PlanetaryPulse.Database")
+                .LogWarning("Banco SQLite de desenvolvimento sem histórico de migrations: recriando o schema.");
+            await db.Database.EnsureDeletedAsync(ct);
+        }
+
+        await db.Database.MigrateAsync(ct);
     }
 }

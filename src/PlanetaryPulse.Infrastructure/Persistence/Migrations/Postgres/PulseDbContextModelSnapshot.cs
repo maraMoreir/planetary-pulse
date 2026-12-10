@@ -8,7 +8,7 @@ using PlanetaryPulse.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace PlanetaryPulse.Infrastructure.Persistence.Migrations;
+namespace PlanetaryPulse.Infrastructure.Persistence.Migrations.Postgres;
 
 [DbContext(typeof(PulseDbContext))]
 partial class PulseDbContextModelSnapshot : ModelSnapshot

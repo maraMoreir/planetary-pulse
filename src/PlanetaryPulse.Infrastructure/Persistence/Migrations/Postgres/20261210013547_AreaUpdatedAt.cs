@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace PlanetaryPulse.Infrastructure.Persistence.Migrations;
+namespace PlanetaryPulse.Infrastructure.Persistence.Migrations.Postgres;
 
 /// <inheritdoc />
 public partial class _20261210013547_AreaUpdatedAt : Migration
