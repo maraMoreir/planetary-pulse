@@ -762,6 +762,7 @@ async function boot() {
   } catch (error) {
     toast(`Não foi possível carregar os dados: ${error.message}`, true);
   }
+  query("#boot-screen").classList.add("done");
   setInterval(refreshSync, 30_000);
 }
 

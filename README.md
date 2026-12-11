@@ -164,6 +164,9 @@ bibliotecas, texturas e fontes estão em `wwwroot/vendor`.
   canvas) é o controle da linha do tempo. Arraste o controle para escolher um momento, e o globo passa a mostrar
   os eventos ativos naquela data, dentro da janela escolhida (7, 30 ou 90 dias). O ▶ percorre todo o histórico,
   e a rotação do hipercubo acompanha o tempo. "Agora" volta ao modo ao vivo.
+- **Tela de carregamento:** enquanto os dados chegam, uma tela com um planeta em órbita cobre o painel. Se demorar
+  mais de 3 segundos, aparece um aviso de que o servidor é gratuito, hiberna quando fica sem acesso e pode levar
+  alguns segundos para abrir.
 - **Barra superior:** status da última sincronização com a EONET (atualizado a cada 30 s; o globo recarrega
   sozinho quando um novo ciclo termina), relógio UTC e link para a documentação da API.
 
@@ -275,7 +278,9 @@ A aplicação é um único container (`Dockerfile`, imagem `aspnet:11.0`, usuár
 4. Cada push na `main` gera um novo deploy (`autoDeploy`).
 
 Observações do plano gratuito do Render: o serviço dorme após ~15 min sem acessos e acorda no próximo acesso
-(a primeira resposta demora). Enquanto dorme, o worker não sincroniza; ao acordar, ele roda um ciclo na hora.
+(a primeira resposta demora). Nesse primeiro momento o próprio HTML ainda não chegou ao navegador, então quem
+espera vê a tela de espera do Render ou a aba carregando; assim que a página chega, o painel mostra a tela de
+carregamento com o aviso de servidor gratuito até os dados ficarem prontos. Enquanto dorme, o worker não sincroniza; ao acordar, ele roda um ciclo na hora.
 Para monitoramento contínuo, use um plano pago ou um ping externo periódico em `/health`.
 
 Também dá para rodar a mesma imagem em qualquer lugar com Docker: `docker compose up --build` sobe API + PostGIS.
